@@ -88,7 +88,18 @@ class Release(unittest.TestCase):
         exe = self.root / 'build/HopBar.app/Contents/MacOS/HopBar'
         exe.parent.mkdir(parents=True)
         exe.write_bytes(b'\0binary\0')
+        icon = self.root / 'Resources/AppIcon.icns'
+        compressed = b'\x91' + b'::a' + b'\xff'
+        icon.write_bytes(compressed)
         self.assertEqual(self.run_script('check_privacy.sh').returncode, 0)
+        for address in (b'.'.join([b'8'] * 4), b'2600' + b'::1', b'::' + b'808:808'):
+            with self.subTest(address=address):
+                icon.write_bytes(compressed + b'\0' + address + b'\0')
+                issue = self.run_script('check_privacy.sh')
+                self.assertEqual(issue.returncode, 1)
+                self.assertIn('公网 IP', issue.stdout)
+                self.assertNotIn(address.decode(), issue.stdout + issue.stderr)
+        icon.unlink()
         marker = 'generated-' + self.home.parent.name
         private = self.home / 'terms'
         private.write_text(marker)

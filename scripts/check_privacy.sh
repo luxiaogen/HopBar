@@ -30,6 +30,7 @@ rules = {
 }
 ipv4 = re.compile(rb'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])')
 ipv6 = re.compile(rb'(?<![\da-fA-F:])(?:[\da-fA-F]{0,4}:){2,7}[\da-fA-F]{0,4}(?![\da-fA-F:])')
+ipv4_compatible = ipaddress.IPv6Network('::/96')
 def public_ip(data):
     for pat in (ipv4, ipv6):
         for m in pat.finditer(data):
@@ -37,6 +38,10 @@ def public_ip(data):
                 ip = ipaddress.ip_address(m.group().decode('ascii'))
             except ValueError:
                 continue
+            # In ::/96, check the embedded IPv4 address (RFC 4291).
+            # Short sequences in compressed icons can otherwise look public.
+            if ip in ipv4_compatible:
+                ip = ipaddress.IPv4Address(int(ip))
             if ip.is_global:
                 return True
     return False
