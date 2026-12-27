@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460"
+     role="img" aria-labelledby="sfTitle sfDesc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif">
+  <title id="sfTitle">相同出口下的两种连接路径</title>
+  <desc id="sfDesc">两个示例中的节点和出口相同。左侧观测到一条未匹配前置的连接，右侧观测到一条经前置的连接。</desc>
+
+  <rect x="0.75" y="0.75" width="1198.5" height="458.5" rx="24" fill="#0B0F14" stroke="#1F2A36" stroke-width="1.5"/>
+
+  <text x="64" y="80" font-size="36" font-weight="700" fill="#E8EEF5">出口相同，连接路径也可能不同</text>
+  <text x="64" y="114" font-size="20" fill="#8C9AA8">The same exit IP can appear on different routes. Check the active connections.</text>
+
+  <!-- 左：静默退化 -->
+  <g id="panel-degraded">
+    <rect x="64" y="150" width="516" height="270" rx="16" fill="#121820" stroke="#3A2E14" stroke-width="1.5"/>
+    <text x="96" y="192" font-size="24" font-weight="600" fill="#E8EEF5">链路异常</text>
+    <text x="96" y="222" font-size="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#F59E0B" letter-spacing="2">ROUTE MISMATCH</text>
+
+    <g font-size="20">
+      <text x="96" y="266" fill="#8C9AA8">组选中项</text>
+      <text x="548" y="266" text-anchor="end" fill="#E8EEF5">exit-a　✓</text>
+      <text x="96" y="304" fill="#8C9AA8">实测出口 IP</text>
+      <text x="548" y="304" text-anchor="end" fill="#E8EEF5">203.0.113.10　✓</text>
+      <text x="96" y="342" fill="#8C9AA8">整段延迟</text>
+      <text x="548" y="342" text-anchor="end" fill="#E8EEF5">167 ms　✓</text>
+      <text x="96" y="384" fill="#8C9AA8">经前置连接 / 目标连接</text>
+      <text x="548" y="384" text-anchor="end" fill="#EF4444">0 / 1　✗</text>
+    </g>
+    <text x="96" y="412" font-size="19" fill="#F59E0B">有目标连接未匹配实际前置</text>
+  </g>
+
+  <!-- 右：链路成立 -->
+  <g id="panel-healthy">
+    <rect x="620" y="150" width="516" height="270" rx="16" fill="#121820" stroke="#2A4A3C" stroke-width="1.5"/>
+    <text x="652" y="192" font-size="24" font-weight="600" fill="#E8EEF5">链路已验证</text>
+    <text x="652" y="222" font-size="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#34D399" letter-spacing="2">VERIFIED ROUTE</text>
+
+    <g font-size="20">
+      <text x="652" y="266" fill="#8C9AA8">组选中项</text>
+      <text x="1104" y="266" text-anchor="end" fill="#E8EEF5">exit-a　✓</text>
+      <text x="652" y="304" fill="#8C9AA8">实测出口 IP</text>
+      <text x="1104" y="304" text-anchor="end" fill="#E8EEF5">203.0.113.10　✓</text>
+      <text x="652" y="342" fill="#8C9AA8">整段延迟</text>
+      <text x="1104" y="342" text-anchor="end" fill="#E8EEF5">167 ms　✓</text>
+      <text x="652" y="384" fill="#8C9AA8">经前置连接 / 目标连接</text>
+      <text x="1104" y="384" text-anchor="end" fill="#34D399">1 / 1　✓</text>
+    </g>
+    <text x="652" y="412" font-size="19" fill="#34D399">所有目标连接都匹配实际前置</text>
+  </g>
+</svg>

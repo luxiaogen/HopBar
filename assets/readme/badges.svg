@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="40" viewBox="0 0 880 40"
+     role="img" aria-labelledby="badgeTitle badgeDesc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+  <title id="badgeTitle">HopBar 项目元信息徽章</title>
+  <desc id="badgeDesc">macOS 13+、Swift 5 与 AppKit、Xcode 命令行工具、支持离线测试。</desc>
+
+  <g font-size="18">
+    <rect x="0" y="3" width="152" height="34" rx="17" fill="#121820" stroke="#1F2A36" stroke-width="1.5"/>
+    <circle cx="22" cy="20" r="5" fill="#60A5FA"/>
+    <text x="40" y="26" fill="#8C9AA8">macOS 13+</text>
+
+    <rect x="168" y="3" width="217" height="34" rx="17" fill="#121820" stroke="#1F2A36" stroke-width="1.5"/>
+    <circle cx="190" cy="20" r="5" fill="#60A5FA"/>
+    <text x="208" y="26" fill="#8C9AA8">Swift 5 · AppKit</text>
+
+    <rect x="401" y="3" width="206" height="34" rx="17" fill="#121820" stroke="#1F2A36" stroke-width="1.5"/>
+    <circle cx="423" cy="20" r="5" fill="#8C9AA8"/>
+    <text x="441" y="26" fill="#8C9AA8">Xcode CLT</text>
+
+    <rect x="623" y="3" width="228" height="34" rx="17" fill="#121820" stroke="#2A4A3C" stroke-width="1.5"/>
+    <circle cx="645" cy="20" r="5" fill="#34D399"/>
+    <text x="663" y="26" fill="#34D399">offline tests</text>
+  </g>
+</svg>

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600"
+     role="img" aria-labelledby="hiwTitle hiwDesc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif">
+  <title id="hiwTitle">HopBar 的三层链路判定</title>
+  <desc id="hiwDesc">两跳代理与三层判据示意。节点可达、出口 IP 匹配且观测到的目标连接均经前置时，链路才通过验证。</desc>
+
+  <rect x="0.75" y="0.75" width="1198.5" height="598.5" rx="24" fill="#0B0F14" stroke="#1F2A36" stroke-width="1.5"/>
+
+  <text x="64" y="80" font-size="36" font-weight="700" fill="#E8EEF5">HopBar 如何验证链路</text>
+  <text x="64" y="114" font-size="20" fill="#8C9AA8">Verification requires a reachable node, a matching exit IP and observed traffic through the relay.</text>
+
+  <!-- 拓扑 -->
+  <g id="topology">
+    <rect x="64" y="142" width="1072" height="120" rx="16" fill="#121820" stroke="#1F2A36" stroke-width="1.5"/>
+    <text x="88" y="176" font-size="17" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#60A5FA" letter-spacing="2">TWO-HOP LINK</text>
+    <text x="1112" y="176" font-size="18" text-anchor="end" fill="#34D399">示例拓扑</text>
+
+    <line x1="190" y1="212" x2="1040" y2="212" stroke="#1F2A36" stroke-width="2"/>
+    <circle cx="180" cy="212" r="6" fill="#8C9AA8"/>
+    <circle cx="430" cy="212" r="6" fill="#60A5FA"/>
+    <circle cx="760" cy="212" r="8" fill="#34D399"/>
+    <circle cx="1050" cy="212" r="6" fill="#8C9AA8"/>
+    <text x="180" y="244" font-size="18" text-anchor="middle" fill="#8C9AA8">本机</text>
+    <text x="430" y="244" font-size="18" text-anchor="middle" fill="#60A5FA">前置节点 dialer-proxy</text>
+    <text x="760" y="244" font-size="18" text-anchor="middle" fill="#34D399">末端节点 192.0.2.40:1080</text>
+    <text x="1050" y="244" font-size="18" text-anchor="middle" fill="#8C9AA8">目标站</text>
+  </g>
+
+  <!-- 三层 -->
+  <g id="layer-a" font-size="20">
+    <rect x="64" y="290" width="304" height="270" rx="16" fill="#121820" stroke="#1F2A36" stroke-width="1.5"/>
+    <text x="92" y="338" font-size="28" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#60A5FA">A</text>
+    <text x="128" y="338" font-size="22" font-weight="600" fill="#E8EEF5">出口校验</text>
+    <text x="92" y="368" font-size="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#56636F" letter-spacing="2">EXIT IP</text>
+    <text x="92" y="398" font-size="18" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#8C9AA8">curl -x 127.0.0.1:7897</text>
+    <line x1="92" y1="420" x2="340" y2="420" stroke="#1F2A36" stroke-width="1.5"/>
+    <text x="92" y="454" fill="#E8EEF5">起点：本地混合代理口</text>
+    <text x="92" y="488" fill="#E8EEF5">与期望出口 IP 比对</text>
+    <text x="92" y="526" font-size="18" fill="#8C9AA8">匹配后默认每 300 秒复核</text>
+  </g>
+
+  <g id="layer-b" font-size="20">
+    <rect x="448" y="290" width="304" height="270" rx="16" fill="#121820" stroke="#1F2A36" stroke-width="1.5"/>
+    <text x="476" y="338" font-size="28" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#60A5FA">B</text>
+    <text x="512" y="338" font-size="22" font-weight="600" fill="#E8EEF5">延迟探测</text>
+    <text x="476" y="368" font-size="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#56636F" letter-spacing="2">LATENCY</text>
+    <text x="476" y="398" font-size="18" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#8C9AA8">/proxies/&lt;node&gt;/delay</text>
+    <line x1="476" y1="420" x2="724" y2="420" stroke="#1F2A36" stroke-width="1.5"/>
+    <text x="476" y="454" fill="#E8EEF5">经节点自身链路拨号</text>
+    <text x="476" y="488" fill="#E8EEF5">量到的是整段往返</text>
+    <text x="476" y="526" font-size="18" fill="#8C9AA8">使用中默认每 15 秒探测</text>
+  </g>
+
+  <g id="layer-c" font-size="20">
+    <rect x="832" y="290" width="304" height="270" rx="16" fill="#121820" stroke="#2A4A3C" stroke-width="1.5"/>
+    <text x="860" y="338" font-size="28" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#34D399">C</text>
+    <text x="896" y="338" font-size="22" font-weight="600" fill="#E8EEF5">连接表观测</text>
+    <text x="860" y="368" font-size="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#56636F" letter-spacing="2">CONNECTIONS</text>
+    <text x="860" y="398" font-size="18" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill="#8C9AA8">/connections</text>
+    <line x1="860" y1="420" x2="1108" y2="420" stroke="#1F2A36" stroke-width="1.5"/>
+    <text x="860" y="454" fill="#E8EEF5">按末端地址和端口统计</text>
+    <text x="860" y="488" fill="#E8EEF5">chains 包含实际前置</text>
+    <text x="860" y="526" font-size="18" fill="#34D399">默认每 15 秒读取</text>
+  </g>
+</svg>

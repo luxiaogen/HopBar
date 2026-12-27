@@ -1,0 +1,25 @@
+name: HopBar
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Apple Silicon runner
+        run: test "$(uname -m)" = arm64
+      - name: Build HopBar.app and run offline regression tests
+        run: ./scripts/test.sh
+      - name: Verify release architecture and signature
+        run: |
+          test "$(lipo -archs build/HopBar.app/Contents/MacOS/HopBar)" = arm64
+          codesign --verify --strict --verbose=2 build/HopBar.app
+      - name: Scan sources and signed app
+        run: ./scripts/check_privacy.sh
