@@ -1,6 +1,6 @@
 <p align="center">
   <a href="assets/readme/app-icon.png">
-    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/app-icon.png" width="88" alt="HopBar 应用图标">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@a1eb7164f4b522d69ac0508410c557cd70924422/assets/readme/app-icon.png" width="88" alt="HopBar 应用图标">
   </a>
 </p>
 
