@@ -22,16 +22,11 @@
 
 即使流量绕过了前置节点，出口 IP 也可能不变。HopBar 会检查末端节点是否可达、出口 IP 是否符合预期，再从 mihomo 的连接表核对实际路径。
 
-<details>
-<summary>实机截图 · 138/138 条连接经过前置</summary>
-
 <p align="center">
   <a href="assets/readme/menu.png">
-    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/menu.png" width="380" alt="HopBar 显示链路已验证，整段延迟 152 ms，出口 IP 符合预期。节点名和 IP 已遮挡。">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/menu.png" width="380" alt="HopBar 实机菜单显示 138 条连接全部经过前置，整段延迟 152 ms，出口 IP 符合预期。节点名和 IP 已遮挡。">
   </a>
 </p>
-
-</details>
 
 ## 快速开始
 

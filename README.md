@@ -22,16 +22,11 @@
 
 Traffic can skip the relay without changing your exit IP. HopBar checks whether the exit node responds, whether the IP matches, and which route mihomo reports for each connection to that node.
 
-<details>
-<summary>Menu screenshot · 138/138 via the relay</summary>
-
 <p align="center">
   <a href="assets/readme/menu.png">
-    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/menu.png" width="380" alt="HopBar reports a verified chain, 152 ms latency and a matching exit IP. Node names and IP are redacted.">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/menu.png" width="380" alt="HopBar menu showing all 138 connections using the relay, 152 ms latency and a matching exit IP. Node names and IP are redacted.">
   </a>
 </p>
-
-</details>
 
 ## Get started
 
