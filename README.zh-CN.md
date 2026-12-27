@@ -1,0 +1,83 @@
+<p align="center">
+  <img src="assets/readme/app-icon.png" width="88" alt="HopBar 应用图标">
+</p>
+
+<h1 align="center">HopBar</h1>
+
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
+
+<p align="center">
+  在 macOS 菜单栏监控 Clash Verge / mihomo 的链式代理。
+</p>
+
+<p align="center">
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.0.0/HopBar-v1.0.0-arm64.zip"><strong>下载 v1.0.0</strong></a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.0.0/HopBar-v1.0.0-arm64.zip.sha256">SHA-256 校验文件</a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases">全部版本</a>
+</p>
+
+即使流量绕过了前置节点，出口 IP 也可能不变。HopBar 会检查末端节点是否可达、出口 IP 是否符合预期，再从 mihomo 的连接表核对实际路径。
+
+<details>
+<summary>实机截图 · 138/138 条连接经过前置</summary>
+
+<p align="center">
+  <img src="assets/readme/menu.png" width="380" alt="HopBar 显示链路已验证，整段延迟 152 ms，出口 IP 符合预期。节点名和 IP 已遮挡。">
+</p>
+
+</details>
+
+## 快速开始
+
+需要 **macOS 13+**，并能通过 Unix socket 访问本机 mihomo。预编译包适用于 **Apple Silicon**。
+
+1. 将 ZIP 和校验文件下载到同一目录，在该目录执行校验，确认输出为 `OK`。
+
+   ```sh
+   shasum -a 256 -c \
+     HopBar-v1.0.0-arm64.zip.sha256
+   ```
+
+2. 解压并打开 `HopBar.app`。应用采用临时签名，未经 Apple 公证。若 macOS 无法验证开发者，请仅在确认来源可信后按 [Apple 说明](https://support.apple.com/zh-cn/102445) 打开。
+3. 在 Clash Verge 中选用配置了 `dialer-proxy` 的末端节点。打开 HopBar 的 **设置 → 监控对象**，确认被监控节点和代理组，填写期望出口 IP，多个地址用逗号分隔。
+4. 在 **检测路径** 核对混合代理端口（默认 `7897`）。多个节点共用前置时，在 **监控对象** 核对末端 socket 地址。让流量经过这条链路，再点 **检测**。
+
+如果菜单栏没有图标，请检查 Thaw 等菜单栏管理工具的隐藏区。
+
+## 怎么看结果
+
+- **链路已验证** · 节点可达，出口匹配，且至少观测到一条末端连接，全部经过指定前置。
+- **链路空闲** · 出口匹配，暂时没有可供核对的末端连接。
+- **出口异常** · 出口 IP 不在期望列表中。即使链路空闲，也优先显示此状态。
+- **链路异常** · 至少一条末端连接没有经过指定前置。
+
+**新配置默认关闭链路自愈和自动降级。** 只读探测仍会访问外部测试和 IP 回显服务。分享前请复查 **脱敏摘要**。
+
+<details>
+<summary>只读诊断、源码构建与旧版迁移</summary>
+
+如果已将应用放入「应用程序」，可在终端执行一次只读诊断。
+
+```sh
+(cd /Applications/HopBar.app &&
+  Contents/MacOS/HopBar --chain-check)
+```
+
+`--chain-check` 和 `--selftest` 仅在链路已验证时返回 `0`。期望出口 IP 留空时无法通过验证。
+
+从源码构建需要 Xcode 命令行工具。在仓库根目录运行以下命令。
+
+```sh
+./scripts/build.sh
+open build/HopBar.app
+```
+
+运行 `./scripts/test.sh` 可执行离线测试和隐私扫描，需要 Python 3。
+
+首次启动时，若 `~/.config/hopbar/settings.conf` 不存在，HopBar 会导入 VirNetCard 的设置，保留旧文件和原自启项。手动开启的选项可能沿用，请检查 **自动干预**。
+
+</details>
+
+[MIT 许可证](LICENSE)
