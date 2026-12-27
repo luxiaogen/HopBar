@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="assets/readme/app-icon.png" width="88" alt="HopBar 应用图标">
+  <a href="assets/readme/app-icon.png">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/app-icon.png" width="88" alt="HopBar 应用图标">
+  </a>
 </p>
 
 <h1 align="center">HopBar</h1>
@@ -24,7 +26,9 @@
 <summary>实机截图 · 138/138 条连接经过前置</summary>
 
 <p align="center">
-  <img src="assets/readme/menu.png" width="380" alt="HopBar 显示链路已验证，整段延迟 152 ms，出口 IP 符合预期。节点名和 IP 已遮挡。">
+  <a href="assets/readme/menu.png">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/menu.png" width="380" alt="HopBar 显示链路已验证，整段延迟 152 ms，出口 IP 符合预期。节点名和 IP 已遮挡。">
+  </a>
 </p>
 
 </details>

@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="assets/readme/app-icon.png" width="88" alt="HopBar app icon">
+  <a href="assets/readme/app-icon.png">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/app-icon.png" width="88" alt="HopBar app icon">
+  </a>
 </p>
 
 <h1 align="center">HopBar</h1>
@@ -24,7 +26,9 @@ Traffic can skip the relay without changing your exit IP. HopBar checks whether 
 <summary>Menu screenshot · 138/138 via the relay</summary>
 
 <p align="center">
-  <img src="assets/readme/menu.png" width="380" alt="HopBar reports a verified chain, 152 ms latency and a matching exit IP. Node names and IP are redacted.">
+  <a href="assets/readme/menu.png">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@6d5238e1ca388b3ab2d459f720adc20a2aed6c8f/assets/readme/menu.png" width="380" alt="HopBar reports a verified chain, 152 ms latency and a matching exit IP. Node names and IP are redacted.">
+  </a>
 </p>
 
 </details>
