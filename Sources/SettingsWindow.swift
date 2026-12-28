@@ -14,7 +14,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     NSTextFieldDelegate, NSComboBoxDelegate {
 
     enum Kind {
-        case text, number, flag, list
+        case text, number, flag, list, exitURLs
         case path(directory: Bool)
         case pathList
         case node, group
@@ -27,7 +27,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         case "备用socket": return .pathList
         case "被监控节点", "前置节点", "降级备用节点": return .node
         case "代理组": return .group
-        case "期望出口IP", "出口校验地址": return .list
+        case "期望出口IP": return .list
+        case "出口校验地址": return .exitURLs
         default: break
         }
         // 其余按默认值的形态推断：开关 / 数字 / 普通文本。
@@ -89,11 +90,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private static let pageSize = NSSize(width: 876, height: 666)
     private var pages: [NSScrollView] = []
     private var navigation: [NSButton] = []
-    private let pathDetails = NSStackView()
+    private var details: [NSButton: NSStackView] = [:]
     private let connection = SettingsWindowController.label("正在检查…", 13, .medium)
     private let repairFiles = SettingsWindowController.label("正在检查…", 13, .medium)
     private let backupNote = SettingsWindowController.label("", 12, .regular, .hopBarDetailColor)
-    private let disclosure = NSButton()
 
     private static func pageTitle(_ section: String) -> String {
         section == "检测路径" ? "连接设置" : section
@@ -274,18 +274,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private static let groupTitles = [
         "本地代理端口": "出口 IP 校验", "内核socket": "连接路径", "Verge配置目录": "链路自愈所需文件",
         "被监控节点": "节点与代理组", "期望出口IP": "出口与连接校验",
-        "探测间隔秒": "延迟测试", "出口校验间隔秒": "出口 IP 校验", "连续失败判定次数": "异常判定",
-        "系统通知": "通知与菜单栏", "稳定提醒秒数": "恢复与提醒间隔", "唤醒静默秒": "静默时段",
-        "自动降级": "切换备用节点", "允许链路自愈": "修复链路配置",
+        "探测间隔秒": "检查频率", "延迟超时毫秒": "延迟测试", "出口校验超时秒": "出口 IP 校验",
+        "连续失败判定次数": "异常判定", "系统通知": "通知与菜单栏",
+        "稳定提醒秒数": "恢复与提醒间隔", "自动降级": "遇到问题时",
+        "降级备用节点": "切换备用节点", "前置关键字": "修复前置节点",
     ]
 
     private static let descriptions = [
         guide: "点屏幕顶部菜单栏的 H 图标，查看流量是否经过前置节点。",
         "检测路径": "HopBar 会自动连接 Clash Verge。连接正常时，无需手动设置。",
         "监控对象": "选择链路的最后一跳作为被监控节点，再核对前置节点和出口 IP。",
-        "探测": "延迟测试和出口校验各自定时运行。间隔越短，请求越频繁。",
-        "提醒": "免打扰时段内，菜单栏仍会显示链路状态。",
-        "自动干预": "默认关闭。自动降级会切换节点，链路自愈会改写并重载 Clash Verge 配置。",
+        "探测": "HopBar 会定时访问外部网站，检查连接延迟和出口 IP。通常无需调整。",
+        "提醒": "选择如何接收提醒。免打扰期间，菜单栏仍会显示连接状态。",
+        "自动干预": "如果只想监控连接，请保持这两个开关关闭。",
     ]
 
     private func buildPage(_ section: String) -> NSScrollView {
@@ -313,7 +314,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         intro.lineBreakMode = .byWordWrapping
         intro.cell?.wraps = true
         intro.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60).isActive = true
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 30, bottom: 16, right: 30)
+        stack.edgeInsets = NSEdgeInsets(top: 14, left: 30, bottom: section == "提醒" ? 32 : 16, right: 30)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let fields = Settings.fields.filter { $0.section == section }
         if section == Self.guide {
@@ -321,7 +322,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         } else if section == "检测路径" {
             addConnectionSummary(to: stack)
             addFields(fields.filter { $0.key == "本地代理端口" }, to: stack)
-            addPathDetails(fields.filter { $0.key != "本地代理端口" }, to: stack)
+            addDetails("高级路径设置", fields: fields.filter { $0.key != "本地代理端口" },
+                       note: "可手动指定文件位置，或添加备用连接路径。", to: stack, status: backupNote)
+        } else if let options = Self.basicOptions[section] {
+            addFields(fields.filter { options.keys.contains($0.key) }, to: stack)
+            addDetails(options.title, fields: fields.filter { !options.keys.contains($0.key) },
+                       note: options.note, to: stack)
         } else {
             addFields(fields, to: stack)
         }
@@ -445,41 +451,49 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
-    private func addPathDetails(_ fields: [Settings.Field], to stack: NSStackView) {
+    private static let basicOptions: [String: (keys: Set<String>, title: String, note: String)] = [
+        "探测": (["探测间隔秒", "出口校验间隔秒"], "高级探测设置", "测试网址、超时时间和异常判定标准。"),
+        "提醒": (["系统通知", "提示音", "菜单栏显示延迟", "免打扰时段"], "高级提醒设置", "恢复后多久提醒、重复提醒间隔和唤醒后的静默时间。"),
+        "自动干预": (["自动降级", "允许链路自愈"], "切换与修复条件", "可先查看备用节点和触发条件，展开不会启用自动操作。"),
+    ]
+
+    private func addDetails(_ title: String, fields: [Settings.Field], note: String,
+                            to stack: NSStackView, status: NSTextField? = nil) {
         stack.setCustomSpacing(20, after: stack.arrangedSubviews.last!)
-        disclosure.title = "高级路径设置"
+        let disclosure = NSButton(title: title, target: self, action: #selector(toggleDetails(_:)))
         disclosure.setAccessibilityRole(.disclosureTriangle)
+        disclosure.setAccessibilityLabel(title)
         disclosure.bezelStyle = .rounded
         disclosure.controlSize = .large
         disclosure.contentTintColor = .controlAccentColor
         disclosure.font = .systemFont(ofSize: 14, weight: .medium)
         disclosure.imagePosition = .imageLeading
-        disclosure.target = self
-        disclosure.action = #selector(togglePaths)
-        let line = NSStackView(views: [disclosure, backupNote])
+        let line = NSStackView(views: [disclosure])
+        if let status { line.addArrangedSubview(status) }
         stack.addArrangedSubview(line)
-        stack.addArrangedSubview(Self.label("可手动指定文件位置，或添加备用连接路径。", 12, .regular, .hopBarDetailColor))
-        pathDetails.orientation = .vertical
-        pathDetails.alignment = .leading
-        pathDetails.spacing = 8
-        stack.addArrangedSubview(pathDetails)
-        pathDetails.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60).isActive = true
-        addFields(fields, to: pathDetails)
-        setPathsExpanded(false)
+        stack.addArrangedSubview(Self.label(note, 12, .regular, .hopBarDetailColor))
+        let content = NSStackView()
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 8
+        stack.addArrangedSubview(content)
+        content.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60).isActive = true
+        addFields(fields, to: content)
+        details[disclosure] = content
+        setExpanded(false, for: disclosure)
     }
 
-    @objc private func togglePaths() {
+    @objc private func toggleDetails(_ sender: NSButton) {
         window?.makeFirstResponder(nil)
-        setPathsExpanded(pathDetails.isHidden)
+        setExpanded(!sender.isAccessibilityExpanded(), for: sender)
         window?.recalculateKeyViewLoop()
     }
 
-    private func setPathsExpanded(_ expanded: Bool) {
-        pathDetails.isHidden = !expanded
+    private func setExpanded(_ expanded: Bool, for disclosure: NSButton) {
+        details[disclosure]?.isHidden = !expanded
         disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right",
                                    accessibilityDescription: nil)
         disclosure.setAccessibilityExpanded(expanded)
-        disclosure.setAccessibilityLabel("高级路径设置")
     }
 
     private func addFields(_ fields: [Settings.Field], to stack: NSStackView) {
@@ -487,7 +501,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         for field in fields {
             let title = Self.groupTitles[field.key]
             if title != nil || group == nil {
-                if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(20, after: last) }
+                let gap: CGFloat = field.section == "提醒" || field.section == "探测" ? 16 : 20
+                if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(gap, after: last) }
                 stack.addArrangedSubview(Self.label(title ?? field.section, 14, .semibold))
                 group = groupBox(on: stack, spacing: fields.count <= 5 ? 12 : 8)
             }
@@ -516,9 +531,18 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         "恢复切回秒": "恢复并保持稳定后切回",
     ]
 
+    private static let titles = [
+        "探测间隔秒": "测量连接延迟", "出口校验间隔秒": "核对出口 IP",
+        "系统通知": "异常时发通知", "提示音": "播放提示音",
+        "自动降级": "自动切换节点", "允许链路自愈": "自动修复链路",
+        "降级备用节点": "备用节点", "降级触发秒": "持续超时", "恢复切回秒": "恢复后等待",
+        "稳定提醒秒数": "切回提醒", "稳定提醒冷却分钟": "提醒间隔", "唤醒静默秒": "唤醒后静默",
+    ]
+
     private func makeRow(_ row: Row) -> (NSView, NSView, NSView) {
         let id = NSUserInterfaceItemIdentifier(row.field.key)
-        let (name, unit) = Settings.displayName(row.field.key)
+        let (defaultName, unit) = Settings.displayName(row.field.key)
+        let name = Self.titles[row.field.key] ?? defaultName
         let placeholder = row.field.key == "备用socket" ? "可选，例如 ~/mihomo/mihomo.sock"
             : row.example.isEmpty ? "" : "例如 \(row.example)"
 
@@ -561,7 +585,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             row.toggle = sw
             controls = [sw]
             if row.field.key == "允许链路自愈" || row.field.key == "自动降级" {
-                let effect = row.field.key == "自动降级" ? "链路持续超时后切到备用节点" : "前置丢失时改写配置并重载内核"
+                let effect = row.field.key == "自动降级" ? "持续超时后切到备用节点，恢复后切回" : "前置丢失时改写并重载 Clash Verge 配置"
                 controls.append(Self.label(effect, 12, .regular, .hopBarDetailColor))
             }
 
@@ -570,9 +594,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             tf.alignment = .right
             tf.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
             tf.widthAnchor.constraint(equalToConstant: 90).isActive = true
-            controls = [tf]
+            let interval = row.field.key == "探测间隔秒" || row.field.key == "出口校验间隔秒"
+            if interval { controls.append(Self.label("每", 13, .regular, .hopBarDetailColor)) }
+            controls.append(tf)
             if let unit {
-                let u = NSTextField(labelWithString: unit)
+                let u = NSTextField(labelWithString: interval ? unit + "一次" : unit)
                 u.textColor = .hopBarDetailColor
                 controls.append(u)
             }
@@ -606,6 +632,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             cb.usesDataSource = false
             _ = textField(cb)
             controls = [cb]
+
+        case .exitURLs:
+            let tf = textField(ExitURLField())
+            tf.cell?.usesSingleLineMode = false
+            tf.cell?.isScrollable = false
+            tf.cell?.wraps = true
+            tf.maximumNumberOfLines = 0
+            tf.lineBreakMode = .byCharWrapping
+            tf.placeholderString = "每行一个网址，按顺序尝试"
+            tf.toolTip = tf.placeholderString
+            controls = [tf]
 
         case .text, .list:
             controls = [textField()]
@@ -665,6 +702,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         case .path:
             if row.autoBox?.state == .on { return Settings.autoWord }
             return row.input?.stringValue ?? ""
+        case .exitURLs:
+            // 配置文件仍用单行逗号列表，换行仅用于窗口编辑。
+            return (row.input?.stringValue ?? "").components(separatedBy: .newlines).joined(separator: ",")
         default:
             return row.input?.stringValue ?? ""
         }
@@ -679,6 +719,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             switch row.kind {
             case .flag:
                 row.toggle?.state = Settings.parseBool(v) == true ? .on : .off
+            case .exitURLs:
+                row.input?.stringValue = cfg.exitCheckURLs.joined(separator: "\n")
             case .path:
                 let auto = Settings.isAuto(v)
                 row.autoBox?.state = auto ? .on : .off
@@ -815,8 +857,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
 
     // MARK: - 控件事件
 
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard case .exitURLs = row(for: control)?.kind,
+              commandSelector == #selector(NSResponder.insertNewline(_:)) else { return false }
+        textView.insertNewlineIgnoringFieldEditor(nil)
+        return true
+    }
+
     func controlTextDidChange(_ obj: Notification) {
         guard let row = row(for: obj.object) else { return }
+        if case .exitURLs = row.kind { row.input?.invalidateIntrinsicContentSize() }
         if validate(row) { scheduleApply(row) }
         scheduleChecks()
     }
@@ -825,6 +875,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         guard let row = row(for: obj.object) else { return }
         applyTimer?.invalidate()
         apply(row)
+        if case .exitURLs = row.kind {
+            row.input?.stringValue = getConfig().exitCheckURLs.joined(separator: "\n")
+        }
     }
 
     func comboBoxSelectionDidChange(_ notification: Notification) {
@@ -908,6 +961,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func helpText(_ row: Row) -> String {
+        if case .exitURLs = row.kind {
+            return "每行填写一个返回出口 IP 的网址。第一个地址不可用时，按顺序尝试下一行。也可粘贴逗号分隔的地址。"
+        }
         var text = row.field.help.joined(separator: "\n")
         if !row.example.isEmpty { text += "\n\n示例：\(row.example)" }
         text += "\n设置文件中的名称：\(row.field.key)"
@@ -919,7 +975,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     func windowWillClose(_ notification: Notification) {
-        setPathsExpanded(false)
+        for button in details.keys { setExpanded(false, for: button) }
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -1185,6 +1241,21 @@ private extension SettingsWindowController.Kind {
         case .node, .group: return true
         default: return false
         }
+    }
+}
+
+/// 按实际可用宽度计算长网址折行后的高度。
+private final class ExitURLField: NSTextField {
+    override var intrinsicContentSize: NSSize {
+        guard bounds.width > 0, let cell else { return super.intrinsicContentSize }
+        let area = NSRect(x: 0, y: 0, width: bounds.width, height: .greatestFiniteMagnitude)
+        return NSSize(width: NSView.noIntrinsicMetric, height: cell.cellSize(forBounds: area).height)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = newSize.width != bounds.width
+        super.setFrameSize(newSize)
+        if widthChanged { invalidateIntrinsicContentSize() }
     }
 }
 

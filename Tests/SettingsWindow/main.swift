@@ -2,8 +2,11 @@ import AppKit
 
 // Keep the window offscreen. No config file, running controller or network is needed.
 _ = NSApplication.shared
-let controller = SettingsWindowController(getConfig: { Config() },
-    onApply: { _ in fatalError("Navigation must not save settings") },
+var settings = Config()
+settings.exitCheckURLs.append("https://example.org/check")
+var applied: [Config] = []
+let controller = SettingsWindowController(getConfig: { settings },
+    onApply: { settings = $0; applied.append($0) },
     onOpenTextFile: { fatalError("Unexpected file action") })
 let window = controller.window!
 let root = window.contentView!
@@ -43,15 +46,54 @@ for expanded in [true, false] {
 }
 print("PASS guide navigation, path disclosure and scroll position")
 
-window.setContentSize(window.contentMinSize)
-for page in ["连接设置", "监控对象", "探测", "提醒", "自动干预", "使用指南"] {
+func select(_ page: String) {
     let tab = visibleViews(root).compactMap { $0 as? NSButton }.first {
         $0.accessibilityLabel() == page && !$0.keyEquivalent.isEmpty
     }!
     tab.performClick(nil)
-    if page == "连接设置" { toggle.performClick(nil) }
     window.layoutIfNeeded()
     precondition(window.title == "HopBar · " + page)
+}
+
+controller.refresh(from: settings)
+let advanced = ["探测": "高级探测设置", "提醒": "高级提醒设置", "自动干预": "切换与修复条件"]
+for (page, count) in [("探测", 2), ("提醒", 4), ("自动干预", 2)] {
+    select(page)
+    let details = button(advanced[page]!)
+    let scroll = details.enclosingScrollView!
+    let fields = Settings.fields.filter { $0.section == page }
+    for expanded in [false, true, false] {
+        if expanded != details.isAccessibilityExpanded() { details.performClick(nil) }
+        window.layoutIfNeeded()
+        let keys = visibleViews(root).filter {
+            ($0 as? NSTextField)?.isEditable == true || $0 is NSSwitch
+        }.compactMap { $0.identifier?.rawValue }
+        precondition(details.isAccessibilityExpanded() == expanded)
+        precondition(keys.count == (expanded ? fields.count : count))
+        if expanded { precondition(Set(keys) == Set(fields.map(\.key))) }
+        if !expanded { precondition(scroll.documentView!.bounds.height <= scroll.contentView.bounds.height) }
+    }
+}
+print("PASS basic settings, advanced controls and default page height")
+select("探测")
+button(advanced["探测"]!).performClick(nil)
+window.layoutIfNeeded()
+let urls = visibleViews(root).compactMap { $0 as? NSTextField }.first {
+    $0.identifier?.rawValue == "出口校验地址"
+}!
+precondition(urls.stringValue == settings.exitCheckURLs.joined(separator: "\n"))
+precondition(urls.cell!.wraps && urls.bounds.height >= urls.attributedStringValue.size().height)
+let endEditing = Notification(name: NSControl.textDidEndEditingNotification, object: urls)
+controller.controlTextDidEndEditing(endEditing)
+
+window.setContentSize(window.contentMinSize)
+for page in ["连接设置", "监控对象", "探测", "提醒", "自动干预", "使用指南"] {
+    select(page)
+    if page == "连接设置" { toggle.performClick(nil); window.layoutIfNeeded() }
+    if let title = advanced[page], !button(title).isAccessibilityExpanded() {
+        button(title).performClick(nil)
+        window.layoutIfNeeded()
+    }
     for field in visibleViews(root).compactMap({ $0 as? NSTextField }) where field.isEditable {
         let doc = field.enclosingScrollView!.documentView!
         let frame = field.convert(field.bounds, to: doc)
@@ -59,6 +101,19 @@ for page in ["连接设置", "监控对象", "探测", "提醒", "自动干预",
     }
 }
 print("PASS settings fields at minimum window size")
+precondition(applied.isEmpty, "Navigation and unchanged addresses must not save settings")
+select("探测")
+urls.stringValue = "https://example.org/a\r\n\n https://example.org/b，https://example.org/c"
+controller.controlTextDidEndEditing(endEditing)
+precondition(applied.count == 1)
+precondition(applied[0].exitCheckURLs == ["https://example.org/a", "https://example.org/b", "https://example.org/c"])
+precondition(urls.stringValue == applied[0].exitCheckURLs.joined(separator: "\n"))
+settings.exitCheckURLs.append("https://example.org/" + String(repeating: "a", count: 90))
+controller.refresh(from: settings)
+window.layoutIfNeeded()
+let measure = NSRect(x: 0, y: 0, width: urls.bounds.width, height: 1000)
+precondition(urls.bounds.height >= urls.cell!.cellSize(forBounds: measure).height)
+print("PASS multiline exit addresses and ordered settings round trip")
 
 let card = StatusCardView()
 var config = Config()
