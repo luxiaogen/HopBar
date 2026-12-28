@@ -1,8 +1,8 @@
 // SettingsWindow.swift — 图形化设置窗口
 //
-// - 顶部图标标签页：检测路径 / 监控对象 / 探测 / 提醒 / 自动干预（与 settings.conf 的分节一一对应）；
+// - 侧栏导航：连接设置 / 监控对象 / 探测 / 提醒 / 自动干预（与 settings.conf 的分节一一对应）；
 // - 即改即生效：每次改动先用 Settings.Field.set 校验，通过才写入，错误就地标红、不写盘；
-// - 输入框空着时显示灰色示例；每项右侧「?」悬停/点击看完整说明与示例；
+// - 输入框空着时显示灰色示例；每项右侧信息按钮悬停/点击看完整说明与示例；
 // - 路径项：「自动」勾选 + 输入框 + 「浏览…」，旁边实时显示检测结果；
 // - 被监控节点 / 前置节点 / 代理组：从内核读出列表做下拉，内核连不上时照样可手填。
 //
@@ -38,7 +38,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private static let icons: [String: String] = [
-        "检测路径": "folder.badge.gearshape",
+        "检测路径": "network",
         "监控对象": "scope",
         "探测": "waveform.path.ecg",
         "提醒": "bell.badge",
@@ -57,7 +57,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         /// 校验错误（优先显示）与异步检测结果，分开存，免得互相覆盖。
         var error: String?
         var check: (text: String, color: NSColor)?
-        /// 「自动」模式下程序实际找到的路径，显示在灰掉的输入框里。
+        /// 「自动」模式下程序实际找到的路径，显示在可复制的只读框里。
         var autoResolved: String?
 
         init(field: Settings.Field) {
@@ -83,8 +83,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         var groups: [String: (now: String, all: [String])] = [:]
     }
 
-    private static let pageSize = NSSize(width: 720, height: 560)
-    private static let controlWidth: CGFloat = 430
+    private static let pageSize = NSSize(width: 876, height: 666)
+    private static let controlWidth: CGFloat = 424
+    private var pages: [NSScrollView] = []
+    private var navigation: [NSButton] = []
+    private let pathDetails = NSStackView()
+    private let connection = SettingsWindowController.label("正在检查…", 13, .medium)
+    private let repairFiles = SettingsWindowController.label("正在检查…", 13, .medium)
+    private let backupNote = SettingsWindowController.label("", 12, .regular, .secondaryLabelColor)
+    private let disclosure = NSButton()
+
+    private static func pageTitle(_ section: String) -> String {
+        section == "检测路径" ? "连接设置" : section
+    }
+
+    private var entries: [NSBox] = []
+    private let saveNote = NSTextField(labelWithString: "通过校验后自动保存")
 
     init(getConfig: @escaping () -> Config,
          onApply: @escaping (Config) -> Void,
@@ -92,111 +106,187 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         self.getConfig = getConfig
         self.onApply = onApply
         self.onOpenTextFile = onOpenTextFile
-
-        let tabs = NSTabViewController()
-        tabs.tabStyle = .toolbar
-        let window = NSWindow(contentViewController: tabs)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.pageSize),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
         super.init(window: window)
-
-        for section in Settings.sections {
-            let vc = NSViewController()
-            vc.view = buildPage(section)
-            vc.title = section.name
-            vc.preferredContentSize = Self.pageSize
-            let item = NSTabViewItem(viewController: vc)
-            item.label = section.name
-            item.image = NSImage(systemSymbolName: Self.icons[section.name] ?? "gearshape",
-                                 accessibilityDescription: section.name)
-            tabs.addTabViewItem(item)
-        }
-
-        window.styleMask = [.titled, .closable, .miniaturizable]
-        window.toolbarStyle = .preference
-        window.title = "HopBar · 设置"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(Self.pageSize)
+        window.isMovableByWindowBackground = true
+        let root = window.contentView!
+        let sidebar = NSStackView()
+        sidebar.orientation = .vertical
+        sidebar.alignment = .leading
+        sidebar.spacing = 5
+        sidebar.edgeInsets = NSEdgeInsets(top: 46, left: 12, bottom: 20, right: 12)
+        let logo = NSImageView(image: NSApp.applicationIconImage)
+        logo.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        logo.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        let brand = NSStackView(views: [logo, Self.label("HopBar", 18, .bold)])
+        brand.edgeInsets.left = 6
+        sidebar.addArrangedSubview(brand)
+        sidebar.setCustomSpacing(24, after: brand)
+        for (index, section) in Settings.sections.enumerated() {
+            let title = Self.pageTitle(section.name)
+            let button = NSButton(title: "  " + title, target: self, action: #selector(selectPage(_:)))
+            button.image = NSImage(systemSymbolName: Self.icons[section.name] ?? "gearshape", accessibilityDescription: nil)
+            button.imagePosition = .imageLeading
+            button.tag = index
+            button.isBordered = false
+            button.alignment = .left
+            button.imageHugsTitle = true
+            button.setAccessibilityLabel(title)
+            button.keyEquivalent = String(index + 1)
+            let entry = Self.panel(button, inset: 11, vertical: 0, radius: 8)
+            entry.widthAnchor.constraint(equalToConstant: 154).isActive = true
+            entry.heightAnchor.constraint(equalToConstant: 37).isActive = true
+            sidebar.addArrangedSubview(entry)
+            navigation.append(button)
+            entries.append(entry)
+            let page = buildPage(section.name)
+            pages.append(page)
+            root.addSubview(page)
+        }
+        sidebar.addArrangedSubview(NSView())
+        let openText = NSButton(title: "  打开配置文件", target: self, action: #selector(openTextFile))
+        openText.image = NSImage(systemSymbolName: "doc.plaintext", accessibilityDescription: nil)
+        openText.imagePosition = .imageLeading
+        openText.isBordered = false
+        openText.font = .systemFont(ofSize: 13)
+        openText.toolTip = Config.fileURL.path
+        sidebar.addArrangedSubview(openText)
+        let divider = NSBox()
+        divider.boxType = .separator
+        saveNote.font = .systemFont(ofSize: 12)
+        saveNote.textColor = .secondaryLabelColor
+        let foot = NSStackView(views: [saveNote, NSView()])
+        for v in [sidebar, divider, foot] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sidebar.widthAnchor.constraint(equalToConstant: 178),
+            sidebar.topAnchor.constraint(equalTo: root.topAnchor),
+            sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            divider.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            divider.topAnchor.constraint(equalTo: root.topAnchor),
+            divider.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            divider.widthAnchor.constraint(equalToConstant: 1),
+            foot.leadingAnchor.constraint(equalTo: divider.trailingAnchor, constant: 30),
+            foot.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -30),
+            foot.heightAnchor.constraint(equalToConstant: 44),
+            foot.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        for page in pages {
+            NSLayoutConstraint.activate([
+                page.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
+                page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                page.topAnchor.constraint(equalTo: root.topAnchor, constant: 26),
+                page.bottomAnchor.constraint(equalTo: foot.topAnchor),
+            ])
+        }
+        selectPage(navigation[0])
         window.center()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
 
-    // MARK: - 页面
+    @objc private func selectPage(_ sender: NSButton) {
+        window?.makeFirstResponder(nil)
+        for (index, button) in navigation.enumerated() {
+            let selected = index == sender.tag
+            pages[index].isHidden = !selected
+            button.setAccessibilitySelected(selected)
+            button.contentTintColor = .labelColor
+            button.font = .systemFont(ofSize: 14, weight: selected ? .semibold : .regular)
+            entries[index].fillColor = selected
+                ? NSColor.controlAccentColor.withAlphaComponent(0.18) : .clear
+        }
+        window?.title = "HopBar · " + Self.pageTitle(Settings.sections[sender.tag].name)
+        window?.recalculateKeyViewLoop()
+    }
 
-    private func buildPage(_ section: (name: String, help: [String])) -> NSView {
-        let root = NSView(frame: NSRect(origin: .zero, size: Self.pageSize))
+    private static func label(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular,
+                              _ color: NSColor = .labelColor) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: size, weight: weight)
+        label.textColor = color
+        return label
+    }
 
+    private static func panel(_ content: NSView, inset: CGFloat, vertical: CGFloat, radius: CGFloat) -> NSBox {
+        let box = NSBox()
+        box.boxType = .custom
+        box.titlePosition = .noTitle
+        box.borderWidth = 0
+        box.fillColor = .controlBackgroundColor
+        box.cornerRadius = radius
+        box.contentViewMargins = .zero
+        let parent = box.contentView!
+        parent.addSubview(content)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset),
+            content.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -inset),
+            content.topAnchor.constraint(equalTo: parent.topAnchor, constant: vertical),
+            content.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -vertical),
+        ])
+        return box
+    }
+
+    // 组标题以组内第一个字段为索引，配置文件保留原有节名与顺序。
+    private static let groupTitles = [
+        "本地代理端口": "出口 IP 校验", "内核socket": "连接路径", "Verge配置目录": "链路自愈所需文件",
+        "被监控节点": "代理链路", "期望出口IP": "出口与连接校验",
+        "探测间隔秒": "延迟测试", "出口校验间隔秒": "出口 IP 校验", "连续失败判定次数": "异常判定",
+        "系统通知": "通知与菜单栏", "稳定提醒秒数": "恢复与提醒间隔", "唤醒静默秒": "静默时段",
+        "自动降级": "切换备用节点", "允许链路自愈": "修复链路配置",
+    ]
+
+    private static let descriptions = [
+        "检测路径": "HopBar 会自动连接 Clash Verge。连接正常时，无需手动设置。",
+        "监控对象": "选择要监控的链路，并填写期望出口 IP 以验证实际出口。",
+        "探测": "分别设置延迟测试和出口校验的频率，调整异常判定阈值。",
+        "提醒": "选择通知方式，设置链路恢复后的观察时间和免打扰时段。",
+        "自动干预": "默认关闭。自动降级会切换代理组，链路自愈会改写并重载 Clash Verge 配置。",
+    ]
+
+    private func buildPage(_ section: String) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-
         let doc = FlippedView()
         doc.translatesAutoresizingMaskIntoConstraints = false
-
-        let intro = NSTextField(wrappingLabelWithString: section.help.joined(separator: "\n"))
-        intro.font = .systemFont(ofSize: 12)
-        intro.textColor = .secondaryLabelColor
-
-        let grid = NSGridView(numberOfColumns: 3, rows: 0)
-        grid.columnSpacing = 10
-        grid.rowSpacing = 16
-        grid.rowAlignment = .none
-
-        for field in Settings.fields where field.section == section.name {
-            let row = Row(field: field)
-            rows.append(row)
-            let (label, control, help) = makeRow(row)
-            let gridRow = grid.addRow(with: [label, control, help])
-            gridRow.yPlacement = .top
+        let heading = Self.label(Self.pageTitle(section), 23, .bold)
+        let intro = Self.label(Self.descriptions[section] ?? "", 13, .regular, .secondaryLabelColor)
+        if section == "自动干预" {
+            intro.stringValue = "⚠︎ " + intro.stringValue
+            intro.textColor = .labelColor
         }
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 0).width = 150
-        grid.column(at: 1).width = Self.controlWidth
-
-        let stack = NSStackView(views: [intro, grid])
+        let stack = NSStackView(views: [heading, intro])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 20
-        stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
+        stack.spacing = 9
+        stack.setCustomSpacing(5, after: heading)
+        stack.edgeInsets = NSEdgeInsets(top: 14, left: 30, bottom: 16, right: 30)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        intro.preferredMaxLayoutWidth = Self.pageSize.width - 48
+        let fields = Settings.fields.filter { $0.section == section }
+        if section == "检测路径" {
+            addConnectionSummary(to: stack)
+            addFields(fields.filter { $0.key == "本地代理端口" }, to: stack)
+            addPathDetails(fields.filter { $0.key != "本地代理端口" }, to: stack)
+        } else {
+            addFields(fields, to: stack)
+        }
         doc.addSubview(stack)
         scroll.documentView = doc
-
-        // 底部：说明保存位置 + 文本编辑入口
-        let footNote = NSTextField(labelWithString: "修改即时保存到 "
-            + Config.fileURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-        footNote.font = .systemFont(ofSize: 11)
-        footNote.textColor = .tertiaryLabelColor
-        let openText = NSButton(title: "用文本编辑器打开", target: self, action: #selector(openTextFile))
-        openText.bezelStyle = .inline
-        openText.controlSize = .small
-        let footer = NSStackView(views: [footNote, NSView(), openText])
-        footer.orientation = .horizontal
-        footer.edgeInsets = NSEdgeInsets(top: 8, left: 24, bottom: 10, right: 24)
-        footer.translatesAutoresizingMaskIntoConstraints = false
-        let line = NSBox()
-        line.boxType = .separator
-        line.translatesAutoresizingMaskIntoConstraints = false
-
-        root.addSubview(scroll)
-        root.addSubview(line)
-        root.addSubview(footer)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: root.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: line.topAnchor),
-            line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            line.bottomAnchor.constraint(equalTo: footer.topAnchor),
-            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            footer.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
@@ -205,25 +295,133 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             stack.topAnchor.constraint(equalTo: doc.topAnchor),
             stack.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
         ])
-        return root
+        return scroll
+    }
+
+    private func groupBox(on stack: NSStackView, spacing: CGFloat) -> NSStackView {
+        let content = NSStackView()
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = spacing
+        let box = Self.panel(content, inset: 16, vertical: 12, radius: 12)
+        stack.addArrangedSubview(box)
+        box.widthAnchor.constraint(equalTo: stack.widthAnchor,
+                                   constant: -stack.edgeInsets.left - stack.edgeInsets.right).isActive = true
+        return content
+    }
+
+    private func appendRow(_ line: NSStackView, to group: NSStackView) {
+        if !group.arrangedSubviews.isEmpty {
+            let divider = NSBox()
+            divider.boxType = .separator
+            group.addArrangedSubview(divider)
+            divider.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+        }
+        group.addArrangedSubview(line)
+        line.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+    }
+
+    private func addConnectionSummary(to stack: NSStackView) {
+        stack.setCustomSpacing(21, after: stack.arrangedSubviews.last!)
+        stack.addArrangedSubview(Self.label("本机连接", 14, .semibold))
+        let group = groupBox(on: stack, spacing: 14)
+        for (icon, name, note, status) in [
+            ("network", "Clash Verge", "读取代理节点和代理组", connection),
+            ("wrench.and.screwdriver", "自动修复所需文件", "只有启用链路自愈时才需要，不影响日常监控", repairFiles)
+        ] {
+            let image = NSImageView()
+            image.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+            image.symbolConfiguration = .init(pointSize: 17, weight: .medium)
+            image.contentTintColor = .controlAccentColor
+            image.widthAnchor.constraint(equalToConstant: 26).isActive = true
+            let text = NSStackView(views: [Self.label(name, 14, .medium),
+                                          Self.label(note, 12, .regular, .secondaryLabelColor)])
+            text.orientation = .vertical
+            text.alignment = .leading
+            text.spacing = 4
+            let line = NSStackView(views: [image, text, NSView(), status])
+            line.spacing = 10
+            appendRow(line, to: group)
+        }
+    }
+
+    private func addPathDetails(_ fields: [Settings.Field], to stack: NSStackView) {
+        stack.setCustomSpacing(23, after: stack.arrangedSubviews.last!)
+        disclosure.title = "高级路径设置"
+        disclosure.setAccessibilityRole(.disclosureTriangle)
+        disclosure.isBordered = false
+        disclosure.font = .systemFont(ofSize: 14, weight: .semibold)
+        disclosure.imagePosition = .imageLeading
+        disclosure.target = self
+        disclosure.action = #selector(togglePaths)
+        let line = NSStackView(views: [disclosure, backupNote])
+        stack.addArrangedSubview(line)
+        stack.addArrangedSubview(Self.label("查看文件位置、添加备用路径或切换为手动设置。", 12, .regular, .secondaryLabelColor))
+        pathDetails.orientation = .vertical
+        pathDetails.alignment = .leading
+        pathDetails.spacing = 9
+        stack.addArrangedSubview(pathDetails)
+        pathDetails.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60).isActive = true
+        addFields(fields, to: pathDetails)
+        setPathsExpanded(false)
+    }
+
+    @objc private func togglePaths() {
+        window?.makeFirstResponder(nil)
+        setPathsExpanded(pathDetails.isHidden)
+        window?.recalculateKeyViewLoop()
+        if !pathDetails.isHidden {
+            window?.layoutIfNeeded()
+            disclosure.scrollToVisible(disclosure.bounds.insetBy(dx: 0, dy: -12).union(
+                disclosure.convert(pathDetails.bounds, from: pathDetails)))
+        }
+    }
+
+    private func setPathsExpanded(_ expanded: Bool) {
+        pathDetails.isHidden = !expanded
+        disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right",
+                                   accessibilityDescription: nil)
+        disclosure.setAccessibilityExpanded(expanded)
+        disclosure.setAccessibilityLabel("高级路径设置")
+    }
+
+    private func addFields(_ fields: [Settings.Field], to stack: NSStackView) {
+        var group: NSStackView?
+        for field in fields {
+            let title = Self.groupTitles[field.key]
+            if title != nil || group == nil {
+                if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(21, after: last) }
+                stack.addArrangedSubview(Self.label(title ?? field.section, 14, .semibold))
+                group = groupBox(on: stack, spacing: fields.count <= 5 ? 12 : 8)
+            }
+            let row = Row(field: field)
+            rows.append(row)
+            let (name, control, help) = makeRow(row)
+            let line = NSStackView(views: [name, control, NSView(), help])
+            line.alignment = .top
+            line.spacing = 10
+            name.widthAnchor.constraint(equalToConstant: 118).isActive = true
+            appendRow(line, to: group!)
+        }
     }
 
     private func makeRow(_ row: Row) -> (NSView, NSView, NSView) {
         let id = NSUserInterfaceItemIdentifier(row.field.key)
         let (name, unit) = Settings.displayName(row.field.key)
-        let placeholder = row.example.isEmpty ? "" : "例如 \(row.example)"
+        let placeholder = row.field.key == "备用socket" ? "可选，例如 ~/mihomo/mihomo.sock"
+            : row.example.isEmpty ? "" : "例如 \(row.example)"
 
         // 左列：名称（与输入框首行对齐）
         let label = NSTextField(labelWithString: name)
-        label.alignment = .right
-        label.font = .systemFont(ofSize: 13)
+        label.alignment = .left
+        label.font = .systemFont(ofSize: 13, weight: .regular)
         let labelBox = NSView()
         label.translatesAutoresizingMaskIntoConstraints = false
         labelBox.addSubview(label)
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: labelBox.topAnchor, constant: 3),
-            label.trailingAnchor.constraint(equalTo: labelBox.trailingAnchor),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: labelBox.leadingAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: labelBox.trailingAnchor),
+            label.leadingAnchor.constraint(equalTo: labelBox.leadingAnchor),
             labelBox.bottomAnchor.constraint(greaterThanOrEqualTo: label.bottomAnchor),
         ])
 
@@ -231,6 +429,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         var controls: [NSView] = []
         func textField(_ tf: NSTextField = NSTextField()) -> NSTextField {
             tf.placeholderString = placeholder
+            tf.setAccessibilityLabel(name)
             tf.delegate = self
             tf.identifier = id
             tf.font = .systemFont(ofSize: 13)
@@ -244,16 +443,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         switch row.kind {
         case .flag:
             let sw = NSSwitch()
+            sw.setAccessibilityLabel(name)
             sw.target = self
             sw.action = #selector(switchChanged(_:))
             sw.identifier = id
             row.toggle = sw
             controls = [sw]
+            if row.field.key == "允许链路自愈" || row.field.key == "自动降级" {
+                let effect = row.field.key == "自动降级" ? "链路持续超时后切到备用节点" : "前置丢失时改写配置并重载内核"
+                controls.append(Self.label(effect, 12, .regular, .secondaryLabelColor))
+            }
 
         case .number:
             let tf = textField()
             tf.alignment = .right
-            tf.widthAnchor.constraint(equalToConstant: 110).isActive = true
+            tf.widthAnchor.constraint(equalToConstant: 90).isActive = true
             controls = [tf]
             if let unit {
                 let u = NSTextField(labelWithString: unit)
@@ -266,11 +470,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             auto.identifier = id
             row.autoBox = auto
             let tf = textField()
+            tf.widthAnchor.constraint(equalToConstant: 298).isActive = true
             let browse = NSButton(title: "浏览…", target: self, action: #selector(browse(_:)))
             browse.identifier = id
             browse.bezelStyle = .rounded
             browse.controlSize = .small
-            controls = [auto, tf, browse]
+            controls = [auto, tf, NSView(), browse]
 
         case .pathList:
             let tf = textField()
@@ -298,12 +503,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         line.alignment = .centerY
         if let tf = row.input, row.kind.stretches {
             tf.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             line.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
 
-        row.status.font = .systemFont(ofSize: 11)
+        row.status.font = .systemFont(ofSize: 12)
         row.status.textColor = .secondaryLabelColor
         row.status.preferredMaxLayoutWidth = Self.controlWidth
+        row.status.widthAnchor.constraint(lessThanOrEqualToConstant: Self.controlWidth).isActive = true
         row.status.isHidden = true
         row.status.isSelectable = true      // 路径之类的检测结果可以直接选中复制
 
@@ -312,9 +519,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         column.alignment = .leading
         column.spacing = 4
 
-        // 右列：「?」
+        // 右列：信息按钮
         let help = NSButton(title: "", target: self, action: #selector(showHelp(_:)))
-        help.bezelStyle = .helpButton
+        help.isBordered = false
+        help.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: name + "说明")
+        help.contentTintColor = .secondaryLabelColor
+        help.heightAnchor.constraint(equalToConstant: 23).isActive = true
         help.identifier = id
         help.toolTip = helpText(row)
 
@@ -345,7 +555,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     func refresh(from cfg: Config) {
         let editing = (window?.firstResponder as? NSTextView)?.delegate as? NSTextField
         for row in rows {
-            if let editing, editing === row.input { continue }
+            if let editing, editing === row.input, editing.isEditable { continue }
             let v = row.field.get(cfg)
             switch row.kind {
             case .flag:
@@ -366,12 +576,23 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private func updateAutoAppearance(_ row: Row) {
         guard case .path = row.kind, let tf = row.input else { return }
         let auto = row.autoBox?.state == .on
-        tf.isEnabled = !auto
+        tf.isEditable = !auto
+        tf.isSelectable = true
+        tf.cell?.usesSingleLineMode = !auto
+        tf.cell?.isScrollable = !auto
+        tf.cell?.wraps = auto
+        tf.lineBreakMode = auto ? .byWordWrapping : .byTruncatingMiddle
+        tf.preferredMaxLayoutWidth = auto ? 294 : 0
+        tf.isBezeled = !auto
+        tf.drawsBackground = !auto
+        tf.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         if auto {
-            tf.stringValue = ""
-            tf.placeholderString = row.autoResolved.map { "自动：\($0)" } ?? "自动查找中…"
+            tf.stringValue = row.autoResolved ?? ""
+            tf.placeholderString = row.check == nil ? "正在查找…" : "未找到"
+            tf.toolTip = row.autoResolved
         } else {
             tf.placeholderString = row.example.isEmpty ? "" : "例如 \(row.example)"
+            tf.toolTip = tf.stringValue
         }
     }
 
@@ -408,9 +629,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             let list = Settings.parseList(v)
             if list.isEmpty { return ("留空仅展示实测 IP，无法验证出口", .secondaryLabelColor) }
             let bad = list.filter { !Self.looksLikeIP($0) }
-            return bad.isEmpty ? nil : ("⚠︎ 这些看起来不像 IP：\(bad.joined(separator: "、"))", .systemOrange)
+            return bad.isEmpty ? ("多个 IP 用逗号分隔，匹配任意一个即可", .secondaryLabelColor) : ("⚠︎ 这些看起来不像 IP：\(bad.joined(separator: "、"))", .systemOrange)
         case "家宽socket地址":
-            return v.isEmpty ? ("留空 = 从连接表自动识别", .secondaryLabelColor) : nil
+            return (v.isEmpty ? "从连接表自动识别" : "使用 IP 和端口匹配连接，留空可自动识别", .secondaryLabelColor)
         case "延迟测试地址", "出口校验地址":
             let bad = Settings.parseList(v).filter { !$0.hasPrefix("http://") && !$0.hasPrefix("https://") }
             return bad.isEmpty ? nil : ("⚠︎ 应以 http:// 或 https:// 开头", .systemOrange)
@@ -435,19 +656,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func renderStatus(_ row: Row) {
-        if let error = row.error {
-            row.status.stringValue = error
-            row.status.textColor = .systemRed
-            row.input?.textColor = .systemRed
-        } else if let check = row.check {
-            row.status.stringValue = check.text
-            row.status.textColor = check.color
-            row.input?.textColor = .labelColor
-        } else {
-            row.status.stringValue = ""
-            row.input?.textColor = .labelColor
+        let text = row.error ?? row.check?.text ?? ""
+        let color = row.error == nil ? row.check?.color : .systemRed
+        showStatus(text, in: row.status, color: color)
+        row.input?.textColor = row.error == nil ? .labelColor : .systemRed
+        row.status.isHidden = text.isEmpty
+    }
+
+    private func showStatus(_ text: String, in label: NSTextField, color: NSColor?) {
+        let status = NSMutableAttributedString(string: text, attributes: [
+            .foregroundColor: label === connection || label === repairFiles ? NSColor.labelColor : NSColor.secondaryLabelColor,
+            .font: label.font!
+        ])
+        if let color, let mark = text.first, "✓⚠︎✗".contains(mark) {
+            status.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: String(mark).utf16.count))
         }
-        row.status.isHidden = row.status.stringValue.isEmpty
+        label.attributedStringValue = status
     }
 
     // MARK: - 保存（即改即生效）
@@ -459,7 +683,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         _ = row.field.set(&cfg, value(of: row))
         guard row.field.get(cfg) != before else { return }   // 语义没变就不写盘
         onApply(cfg)
-        window?.subtitle = "已保存 · \(Text.clock(Date()))"
+        saveNote.stringValue = "已保存 · \(Text.clock(Date()))"
         scheduleChecks()
     }
 
@@ -575,6 +799,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         onOpenTextFile()
     }
 
+    func windowWillClose(_ notification: Notification) {
+        setPathsExpanded(false)
+    }
+
     func windowDidBecomeKey(_ notification: Notification) {
         // 程序在后台可能自己改过设置（例如换了前置节点），回到窗口时同步一次。
         refresh(from: getConfig())
@@ -612,6 +840,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         var messages: [String: (text: String, color: NSColor)] = [:]
         var autoPaths: [String: String] = [:]
         var kernel: KernelInfo?
+        var usingFallback = false
+        var missingBackup = false
     }
 
     /// 在后台线程执行：只读文件属性、调一次内核 /version 与 /proxies、探一下本地代理口。
@@ -627,7 +857,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
                 liveSocket = found
                 r.autoPaths["内核socket"] = found
                 let v = MihomoClient(socket: found).version().map { "，内核 \($0)" } ?? ""
-                r.messages["内核socket"] = ("✓ 已自动找到并连上\(v)", ok)
+                r.messages["内核socket"] = ("✓ 已连接\(v)", ok)
             } else {
                 r.messages["内核socket"] = ("✗ 已知位置都没有可用的 socket（Clash Verge 没在运行？）", bad)
             }
@@ -643,6 +873,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             }
             if liveSocket == nil, let fallback = cfg.resolveSocket(preferred: "") {
                 liveSocket = fallback
+                r.usingFallback = true
                 r.messages["内核socket"]!.text += "；运行时会临时改用 \(fallback)"
             }
         }
@@ -650,9 +881,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         // 备用 socket
         let extras = cfg.socketExtraCandidates.map(Settings.expandPath)
         if extras.isEmpty {
-            r.messages["备用socket"] = ("没有就留空", .secondaryLabelColor)
+            r.messages["备用socket"] = ("多个路径用逗号分隔", .secondaryLabelColor)
         } else {
             let missing = extras.filter { !fm.fileExists(atPath: $0) }
+            r.missingBackup = !missing.isEmpty
             r.messages["备用socket"] = missing.isEmpty
                 ? ("✓ \(extras.count) 个文件都存在", ok)
                 : ("⚠︎ 不存在：\(missing.joined(separator: "、"))（不影响使用，只是用不上）", warn)
@@ -662,7 +894,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         if let home = ChainRepair.configHome(cfg) {
             r.autoPaths["Verge配置目录"] = home.path
             r.messages["Verge配置目录"] = (cfg.vergeDirSetting.isEmpty
-                ? "✓ 已自动找到（含 clash-verge.yaml）" : "✓ 目录有效（含 clash-verge.yaml）", ok)
+                ? "✓ 已找到 clash-verge.yaml" : "✓ 目录有效（含 clash-verge.yaml）", ok)
         } else {
             r.messages["Verge配置目录"] = cfg.vergeDirSetting.isEmpty
                 ? ("⚠︎ 没找到 Clash Verge 配置目录：不影响监控，只是链路自愈不可用", warn)
@@ -672,7 +904,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         // 内核程序
         if let bin = ChainRepair.mihomoBinary(cfg) {
             r.autoPaths["内核程序"] = bin
-            r.messages["内核程序"] = (cfg.mihomoBinSetting.isEmpty ? "✓ 已自动找到" : "✓ 可执行", ok)
+            r.messages["内核程序"] = ("✓ 可执行", ok)
         } else {
             r.messages["内核程序"] = cfg.mihomoBinSetting.isEmpty
                 ? ("⚠︎ 没找到：不影响监控，链路自愈时跳过语法预校验", warn)
@@ -683,10 +915,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         if cfg.proxyPort > 0 {
             let nc = Exec.run("/usr/bin/nc", ["-z", "-G", "1", "127.0.0.1", String(cfg.proxyPort)], timeout: 3)
             r.messages["本地代理端口"] = nc.ok
-                ? ("✓ 127.0.0.1:\(cfg.proxyPort) 正在监听", ok)
-                : ("✗ 127.0.0.1:\(cfg.proxyPort) 没有在监听，出口 IP 校验会失败", bad)
+                ? ("✓ 端口可连接，用于检查出口 IP", ok)
+                : ("✗ 连不上此端口，请核对 Clash Verge 的混合代理端口", bad)
         } else {
-            r.messages["本地代理端口"] = ("0 = 不做出口 IP 校验", .secondaryLabelColor)
+            r.messages["本地代理端口"] = ("端口设为 0，已关闭出口 IP 校验", .secondaryLabelColor)
         }
 
         // 内核里的节点与代理组
@@ -698,9 +930,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             for (name, value) in proxies {
                 guard let d = value as? [String: Any], let type = d["type"] as? String else { continue }
                 if groupTypes.contains(type) {
-                    if name != "GLOBAL" {
-                        info.groups[name] = (d["now"] as? String ?? "", d["all"] as? [String] ?? [])
-                    }
+                    info.groups[name] = (d["now"] as? String ?? "", d["all"] as? [String] ?? [])
                 } else if !skipTypes.contains(type) {
                     info.nodes.append(name)
                     if let front = d["dialer-proxy"] as? String, !front.isEmpty { info.fronts[name] = front }
@@ -714,6 +944,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
 
     private func adopt(_ result: CheckResult, cfg: Config) {
         kernel = result.kernel
+        if result.kernel == nil {
+            showStatus("⚠︎ 无法读取节点，请检查 Clash Verge 是否正在运行", in: connection, color: .systemOrange)
+        } else if result.usingFallback {
+            showStatus("⚠︎ 已通过备用路径连接，请检查手动路径", in: connection, color: .systemOrange)
+        } else {
+            showStatus("✓ 已连接", in: connection, color: .systemGreen)
+        }
+        if result.autoPaths["Verge配置目录"] == nil {
+            showStatus("⚠︎ 找不到配置文件，自愈不可用", in: repairFiles, color: .systemOrange)
+        } else if result.autoPaths["内核程序"] == nil {
+            showStatus("⚠︎ 缺少检查程序，自愈时会跳过语法检查", in: repairFiles, color: .systemOrange)
+        } else {
+            showStatus("✓ 文件齐全", in: repairFiles, color: .systemGreen)
+        }
+        backupNote.stringValue = result.missingBackup ? "⚠︎ 部分备用路径不存在，请展开检查" : ""
+        backupNote.isHidden = !result.missingBackup
         for row in rows {
             if let msg = result.messages[row.field.key] { row.check = msg }
             if case .path = row.kind {
@@ -766,7 +1012,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             } else if !k.nodes.contains(v) {
                 row.check = ("⚠︎ 内核里没有这个节点（名字要完全一致）", warn)
             } else if let front = k.fronts[v] {
-                row.check = ("✓ 链式节点，当前前置：\(front)", ok)
+                row.check = ("✓ 已配置前置节点 \(front)", ok)
             } else {
                 row.check = ("⚠︎ 这个节点没有 dialer-proxy，链式代理未建立（请在 Clash Verge「链式代理」里设置前置）", warn)
             }
@@ -778,24 +1024,29 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             } else if let live = k.fronts[cfg.chainNode], live != v {
                 row.check = ("⚠︎ 内核里「\(cfg.chainNode)」实际的前置是「\(live)」，程序运行时会自动改成它", warn)
             } else {
-                row.check = ("✓ 内核中存在", ok)
+                row.check = ("✓ 内核已识别此节点", ok)
             }
         case "代理组":
             if v.isEmpty {
                 row.check = ("留空 = 自动找包含被监控节点的组", .secondaryLabelColor)
             } else if let g = k.groups[v] {
-                let contains = cfg.chainNode.isEmpty || g.all.contains(cfg.chainNode)
-                row.check = contains
-                    ? ("✓ 当前选中：\(g.now.isEmpty ? "—" : g.now)" + (g.now == cfg.chainNode ? "（正在用被监控节点）" : ""), ok)
-                    : ("⚠︎ 这个组里没有「\(cfg.chainNode)」", warn)
+                if g.now.isEmpty {
+                    row.check = ("⚠︎ 未读到代理组的当前选择", warn)
+                } else if g.now == cfg.chainNode {
+                    row.check = ("✓ 已选中被监控节点 \(g.now)", ok)
+                } else if !cfg.chainNode.isEmpty, !g.all.contains(cfg.chainNode), k.groups[g.now] == nil {
+                    row.check = ("⚠︎ 当前组不包含「\(cfg.chainNode)」，请选择其他代理组", warn)
+                } else {
+                    row.check = ("当前选中 \(g.now)", .secondaryLabelColor)
+                }
             } else {
-                row.check = ("⚠︎ 内核里没有这个代理组", warn)
+                row.check = ("⚠︎ 未找到该代理组，请从列表中重新选择", warn)
             }
         default: // 降级备用节点
             if v.isEmpty {
-                row.check = ("留空 = 用前置节点", .secondaryLabelColor)
+                row.check = ("留空时使用前置节点", .secondaryLabelColor)
             } else {
-                row.check = k.nodes.contains(v) ? ("✓ 内核中存在", ok) : ("⚠︎ 内核里没有这个节点", warn)
+                row.check = k.nodes.contains(v) ? ("✓ 内核已识别此节点", ok) : ("⚠︎ 内核里没有这个节点", warn)
             }
         }
     }

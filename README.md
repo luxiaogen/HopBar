@@ -41,7 +41,7 @@ The download is for **Apple Silicon** on **macOS 13+**. HopBar connects to mihom
 
 2. Unzip and open `HopBar.app`. Apple hasn’t notarized this ad hoc signed build. If macOS cannot verify the developer, follow [Apple’s guidance](https://support.apple.com/en-us/102445) only if you trust the source.
 3. In Clash Verge, select an exit node with a `dialer-proxy`. In HopBar’s menu, open **设置 → 监控对象**. Select the same node and group, then enter the expected exit IPs (comma-separated).
-4. Confirm the mixed port under **检测路径** (default `7897`). If nodes share a relay, check the exit node’s socket address under **监控对象**. Send traffic through the chain and click **检测**.
+4. Confirm the mixed port under **连接设置** (**检测路径** in v1.0.0). The default is `7897`. If nodes share a relay, check the exit node’s socket address under **监控对象**. Send traffic through the chain and click **检测**.
 
 If the icon is missing, check Thaw’s hidden items or your menu bar manager.
 
