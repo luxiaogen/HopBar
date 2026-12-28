@@ -225,7 +225,7 @@ final class StatusCardView: NSView {
             metricFront.set("\(f) ms")
             if let whole = snap.latencyMs {
                 let rest = whole - f
-                metricFront.setSub("后段 \(rest >= 0 ? "+" : "")\(rest) ms")
+                metricFront.setSub(rest < 0 ? "后段 ≈ 0 ms" : "后段 +\(rest) ms")
             } else {
                 metricFront.setSub("")
             }
