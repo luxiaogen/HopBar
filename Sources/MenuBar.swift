@@ -332,24 +332,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// 菜单栏图标：按状态上色并换形状（正常绿房子、异常三角/八角），一眼分得清好坏；
-    /// 形状也变，色弱用户同样分得清。只有「检测中 / 未监控」用单色模板图。
-    /// 文字不设颜色，交由按钮默认色自适应。
     private func renderStatusButton(_ snap: Snapshot) {
         guard let button = statusItem.button else { return }
-        let (name, tint) = statusSymbol(for: snap)
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
-        let base = NSImage(systemSymbolName: name, accessibilityDescription: snap.state.label)?
-            .withSymbolConfiguration(symbolConfig)
-        if let tint, let base {
-            // 带色符号不能是模板图，否则会被系统重新染成菜单栏前景色。
-            let colored = base.withSymbolConfiguration(.init(paletteColors: [tint])) ?? base
-            colored.isTemplate = false
-            button.image = colored
-        } else {
-            base?.isTemplate = true
-            button.image = base
-        }
+        button.image = statusImage(for: snap)
         button.imagePosition = .imageLeading
         button.attributedTitle = NSAttributedString(
             string: " " + snap.titleText(showLatency: config.showLatencyInTitle),
@@ -360,28 +345,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ])
     }
 
-    /// nil 颜色 = 模板图（正常 / 中性）。
-    private func statusSymbol(for snap: Snapshot) -> (String, NSColor?) {
-        switch snap.state {
-        case .ok:
-            if config.slowLatencyMs > 0, let ms = snap.latencyMs, ms > config.slowLatencyMs {
-                return ("house.fill", .systemYellow)
+    /// 保留应用图标中向右上方弯曲的横笔。中性状态用较细的模板图，随菜单栏明暗变化。
+    private static func hopMark(_ state: LinkState, tint: NSColor? = nil) -> NSImage {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
+            let path = NSBezierPath()
+            path.lineCapStyle = .round
+            path.lineWidth = tint == nil ? 2.5 : 4
+            for x: CGFloat in [3.5, 12.5] {
+                path.move(to: NSPoint(x: x, y: 3))
+                path.line(to: NSPoint(x: x, y: 13))
             }
-            return ("house.fill", .systemGreen)
-        case .unknown: return ("house", nil)
-        case .paused: return ("pause.circle", nil)
-        case .notMonitoring:
-            if snap.reclaimNote != nil { return ("link.circle.fill", .systemBlue) }
-            if snap.reclaimSince != nil { return ("hourglass", .systemTeal) }
-            return ("house", nil)
-        case .settling: return ("hourglass", .systemTeal)
-        case .chainable: return ("link.circle.fill", .systemBlue)
-        case .idle: return ("pause.circle", .systemBlue)
-        case .unstable, .degraded, .fallback, .chainIssue, .exitPending, .chainPending, .exitFailed:
-            return ("exclamationmark.triangle.fill", color(for: snap.state))
-        case .timeout, .kernelDown: return ("xmark.octagon.fill", .systemRed)
-        case .nodeMissing, .configMissing, .selfFault: return ("questionmark.circle.fill", .systemPurple)
+            path.move(to: NSPoint(x: 3.5, y: 5))
+            path.curve(to: NSPoint(x: 12.5, y: 11),
+                       controlPoint1: NSPoint(x: 3.5, y: 9),
+                       controlPoint2: NSPoint(x: 12.5, y: 7))
+            (tint ?? .black).setStroke()
+            path.stroke()
+            return true
         }
+        image.isTemplate = tint == nil
+        image.accessibilityDescription = state.label
+        return image
+    }
+
+    /// 异常、暂停和切回提示保留独立的形状，避免只靠颜色区分。
+    private func statusImage(for snap: Snapshot) -> NSImage? {
+        let name: String
+        switch snap.state {
+        case .ok: return Self.hopMark(snap.state, tint: color(for: snap))
+        case .unknown: return Self.hopMark(snap.state)
+        case .paused, .idle: name = "pause.circle"
+        case .notMonitoring:
+            if snap.reclaimNote != nil { name = "link.circle.fill" }
+            else if snap.reclaimSince != nil { name = "hourglass" }
+            else { return Self.hopMark(snap.state) }
+        case .settling: name = "hourglass"
+        case .chainable: name = "link.circle.fill"
+        case .unstable, .degraded, .fallback, .chainIssue, .exitPending, .chainPending, .exitFailed:
+            name = "exclamationmark.triangle.fill"
+        case .timeout, .kernelDown: name = "xmark.octagon.fill"
+        case .nodeMissing, .configMissing, .selfFault: name = "questionmark.circle.fill"
+        }
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: snap.state.label)?
+            .withSymbolConfiguration(symbolConfig) else { return nil }
+        if snap.state == .paused {
+            base.isTemplate = true
+            return base
+        }
+        let colored = base.withSymbolConfiguration(.init(paletteColors: [color(for: snap)])) ?? base
+        colored.isTemplate = false
+        return colored
     }
 
     private func headline(for snap: Snapshot) -> String {
