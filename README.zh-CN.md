@@ -45,6 +45,12 @@
 
 首次启动时，若未找到 HopBar 或 VirNetCard 的配置，HopBar 会自动打开使用指南。之后可点菜单栏 **H → 使用指南** 重新查看。若找不到 H，请检查 Thaw 等菜单栏管理工具的隐藏区。
 
+<p align="center">
+  <a href="assets/readme/first-launch.png">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@12d93fcffc50c16a814950faf919dbb51bb59fcc/assets/readme/first-launch.png" width="760" alt="HopBar v1.1.0 首次启动时的使用指南，分三步介绍如何连接 Clash Verge、选择监控链路并完成第一次检测。">
+  </a>
+</p>
+
 ## 怎么看结果
 
 - **链路已验证** · 节点可达，出口匹配，且至少观测到一条末端连接，全部经过指定前置。

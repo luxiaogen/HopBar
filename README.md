@@ -45,6 +45,12 @@ The download is for **Apple Silicon** on **macOS 13+**. HopBar connects to mihom
 
 HopBar opens the setup guide on first launch if it finds no HopBar or VirNetCard settings. Reopen it from **H → 使用指南** in the menu bar. If H is missing, check Thaw’s hidden items or your menu bar manager.
 
+<p align="center">
+  <a href="assets/readme/first-launch.png">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@12d93fcffc50c16a814950faf919dbb51bb59fcc/assets/readme/first-launch.png" width="760" alt="HopBar v1.1.0 setup guide showing how to connect to Clash Verge, select a proxy chain and run the first check.">
+  </a>
+</p>
+
 ## Read the result
 
 - **Verified (链路已验证)** · The node responded, the IP matched, and at least one connection was observed. All used the relay.
