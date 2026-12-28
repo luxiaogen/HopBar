@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.0.0/HopBar-v1.0.0-arm64.zip"><strong>下载 v1.0.0</strong></a> ·
-  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.0.0/HopBar-v1.0.0-arm64.zip.sha256">SHA-256 校验文件</a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.1.0/HopBar-v1.1.0-arm64.zip"><strong>下载 v1.1.0</strong></a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.1.0/HopBar-v1.1.0-arm64.zip.sha256">SHA-256 校验文件</a> ·
   <a href="https://github.com/luxiaogen/HopBar/releases">全部版本</a>
 </p>
 
@@ -36,14 +36,14 @@
 
    ```sh
    shasum -a 256 -c \
-     HopBar-v1.0.0-arm64.zip.sha256
+     HopBar-v1.1.0-arm64.zip.sha256
    ```
 
 2. 解压并打开 `HopBar.app`。应用采用临时签名，未经 Apple 公证。若 macOS 无法验证开发者，请仅在确认来源可信后按 [Apple 说明](https://support.apple.com/zh-cn/102445) 打开。
 3. 在 Clash Verge 中选用配置了 `dialer-proxy` 的末端节点。打开 HopBar 的 **设置 → 监控对象**，确认被监控节点和代理组，填写期望出口 IP，多个地址用逗号分隔。
-4. 在 **连接设置**（v1.0.0 中为 **检测路径**）核对混合代理端口（默认 `7897`）。多个节点共用前置时，在 **监控对象** 核对末端 socket 地址。让流量经过这条链路，再点 **检测**。
+4. 在 **连接设置** 核对混合代理端口（默认 `7897`）。多个节点共用前置时，在 **监控对象** 核对末端 socket 地址。让流量经过这条链路，再点 **检测**。
 
-从 `main` 构建的新版在没有新旧配置时会自动打开使用指南。之后可点菜单栏 **H → 使用指南** 重新查看。若找不到 H，请检查 Thaw 等菜单栏管理工具的隐藏区。
+首次启动时，若未找到 HopBar 或 VirNetCard 的配置，HopBar 会自动打开使用指南。之后可点菜单栏 **H → 使用指南** 重新查看。若找不到 H，请检查 Thaw 等菜单栏管理工具的隐藏区。
 
 ## 怎么看结果
 
