@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             scheduleTrace()
             return
         }
+        let firstLaunch = Config.settingsSource == nil
         let (resolved, notes) = Config.loadOrDetect()
         config = resolved
         // 首次启动时将旧配置另存到 HopBar 目录，旧应用仍可使用原文件。
@@ -89,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         render(snapshot)
+        if firstLaunch { openGuide() }
     }
 
     /// 在多个时间点采样状态项窗口，区分「一开始就在屏外」与「先出现后被移走」。
@@ -232,12 +234,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: 设置窗口
 
     @objc private func openSettingsWindow() {
+        showSettings(guide: false)
+    }
+
+    @objc private func openGuide() {
+        showSettings(guide: true)
+    }
+
+    private func showSettings(guide: Bool) {
         if settingsWindow == nil {
             settingsWindow = SettingsWindowController(
                 getConfig: { [unowned self] in self.config },
                 onApply: { [unowned self] in self.applyFromSettingsWindow($0) },
                 onOpenTextFile: { [unowned self] in self.openConfigFile() })
         }
+        settingsWindow?.prepareForDisplay(guide: guide)
         settingsWindow?.refresh(from: config)
         // 菜单栏程序没有 Dock 图标，必须主动激活，否则窗口出现在其它程序后面、也拿不到键盘焦点。
         NSApp.activate(ignoringOtherApps: true)
@@ -487,6 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addSubmenu("自动干预", symbol: "wand.and.stars", buildIntervention)
         addSubmenu("更多", symbol: "ellipsis.circle", buildSettings)
         addAction("设置…", #selector(openSettingsWindow), key: ",", symbol: "gearshape", to: menu)
+        addAction("使用指南…", #selector(openGuide), key: "", symbol: "book", to: menu)
 
         menu.addItem(.separator())
         addAction("退出 HopBar", #selector(quit), key: "q", symbol: "power", to: menu)

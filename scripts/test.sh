@@ -9,4 +9,12 @@ for suite in settings repair failover stability; do
     "$APP/Contents/MacOS/HopBar" "--$suite-test"
 done
 python3 -B -m unittest discover -s Tests -v
+test_dir="$(mktemp -d)"
+trap 'rm -f "$test_dir/window-test"; rmdir "$test_dir"' EXIT
+sources=()
+for file in Sources/*.swift; do
+    if [[ "$file" != Sources/main.swift ]]; then sources+=("$file"); fi
+done
+swiftc -swift-version 5 -framework Cocoa -o "$test_dir/window-test" Tests/SettingsWindow/main.swift "${sources[@]}"
+"$test_dir/window-test"
 ./scripts/check_privacy.sh
