@@ -186,6 +186,7 @@ final class ProbeEngine {
     private var busy = false
     private var lastExitCheck = Date.distantPast
     private var lastDelayProbe = Date.distantPast
+    private var frontProbes: [String: (ms: Int?, expires: Date)] = [:]
     private var exitFailStreak = 0
     /// 由探测线程独占维护的末端 socket 对端（避免跨线程改写 config）。
     private var runtimeHomeSocketHost = ""
@@ -277,7 +278,9 @@ final class ProbeEngine {
 
     func probeNow() {
         guard !isPaused else { return }
-        queue.async { [weak self] in self?.tick(forceExitCheck: true) }
+        // 单次自检不展示分段延迟，不为它额外拨号。
+        let monitoring = timer != nil
+        queue.async { [weak self] in self?.tick(forceExitCheck: true, fillMissingFront: monitoring) }
     }
 
     /// 链路自愈换了前置节点后，让引擎这一侧跟上（只改配置，不触发整轮探测）。
@@ -303,6 +306,9 @@ final class ProbeEngine {
             var newConfig = newConfig
             if !self.allowIntervention { newConfig.chainAutoRepair = false; newConfig.failoverEnabled = false }
             self.config = newConfig
+            if old.mihomoSocket != newConfig.mihomoSocket || old.delayTestURL != newConfig.delayTestURL {
+                self.frontProbes.removeAll()
+            }
             self.failover.reconfigure(enabled: newConfig.failoverEnabled,
                                       fallbackNode: newConfig.resolvedFailoverNode,
                                       triggerSec: newConfig.failoverTriggerSec,
@@ -332,7 +338,7 @@ final class ProbeEngine {
 
     // MARK: 单次探测
 
-    private func tick(forceExitCheck: Bool) {
+    private func tick(forceExitCheck: Bool, fillMissingFront: Bool = true) {
         if busy || isPaused { return }
         busy = true
         defer { busy = false }
@@ -367,6 +373,7 @@ final class ProbeEngine {
                 lastSocketProbe = Date()
                 if let found = cfg.resolveSocket(preferred: ""), found != cfg.mihomoSocket {
                     config.mihomoSocket = found
+                    frontProbes.removeAll()
                     snap.learnedSocket = found
                     snap.lastError = "mihomo socket 已变更，正在切换到 \(found)"
                     Log.info("mihomo socket 重新定位：\(cfg.mihomoSocket) → \(found)")
@@ -528,21 +535,25 @@ final class ProbeEngine {
         snap.settlingSince = settling ? stability.stableSince : nil
         snap.settlingHoldSec = Int(stability.holdSec)
 
-        // ---- 4b. 前置节点延迟（仅在末端失败时按需探测，平时读内核缓存，砍掉一半拨号请求） ----
+        // ---- 4b. 前置节点延迟：优先读内核缓存，仅给正在使用的实际前置补测 ----
+        let usingChain = snap.chainConfigured && activelyUsingNode
         let front = liveFront.isEmpty ? cfg.frontNode : liveFront
         var frontMs: Int?
         if !front.isEmpty, front != cfg.chainNode {
             if delayFailed {
-                if case .ok(let ms) = api.delay(
-                    node: front, url: cfg.delayTestURL, timeoutMs: cfg.probeTimeoutMs) {
-                    frontMs = ms
+                frontMs = shouldSkipBackgroundProbe ? snap.frontLatencyMs
+                    : probeFront(front, api: api, diagnose: true)
+            } else if !liveFront.isEmpty {
+                frontMs = Self.cachedDelay(proxies[front])
+                if frontMs == nil, usingChain, fillMissingFront {
+                    frontMs = probeFront(front, api: api, diagnose: false)
                 }
-            } else {
-                frontMs = Self.cachedDelay(proxies[front]) ?? snap.frontLatencyMs
             }
         }
         snap.frontLatencyMs = snap.chainConfigured ? frontMs : nil
-        if delayFailed {
+        if delayFailed && shouldSkipBackgroundProbe {
+            snap.lastError = snapshot.lastError
+        } else if delayFailed {
             if let ms = frontMs {
                 snap.lastError = snap.chainConfigured
                     // 前置可达而链式末端不可达 → 问题落在末端 socket 那一段
@@ -558,8 +569,6 @@ final class ProbeEngine {
         }
 
         // ---- 5. 端到端出口 IP 校验（低频、权威；节点拨号失败时绝不雪上加霜） ----
-        let usingChain = snap.chainConfigured
-            && (snap.groupSelected == cfg.chainNode)
         if !usingChain || delayFailed || cfg.proxyPort == 0 {
             // 节点中断或离开链路后，恢复当轮必须重新校验，不能沿用旧的匹配。
             snap.exitIP = nil
@@ -654,6 +663,21 @@ final class ProbeEngine {
                 front: snap.liveFrontNode, outageSince: outage))
         }
         publish(snap, notices: notices)
+    }
+
+    /// 按实际前置复用补测结果，失败也退避。末端拨号失败时仍需即时诊断。
+    private func probeFront(_ node: String, api: MihomoClient, diagnose: Bool) -> Int? {
+        let now = Date()
+        frontProbes = frontProbes.filter { $0.value.expires > now }
+        if !diagnose, let recent = frontProbes[node] { return recent.ms }
+
+        let timeout = diagnose ? config.probeTimeoutMs : min(2000, config.probeTimeoutMs)
+        var ms: Int?
+        if case .ok(let delay) = api.delay(node: node, url: config.delayTestURL, timeoutMs: timeout) {
+            ms = delay
+        }
+        frontProbes[node] = (ms, Date().addingTimeInterval(ms == nil ? 120 : 300))
+        return ms
     }
 
     /// 读取内核在 /proxies 里已缓存的最近一次有效延迟（>0），避免每轮额外发网络请求陪测前置节点。

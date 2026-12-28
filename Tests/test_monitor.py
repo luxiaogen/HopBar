@@ -30,10 +30,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = {'proxies': case.proxies}
         elif self.path == '/connections':
             body, code = {'connections': case.connections}, case.connections_code
-        elif '/delay?' in self.path:
+        elif self.path.startswith('/proxies/exit/delay?'):
             if case.delays:
                 case.delay = case.delays.pop(0)
             body = {'delay': case.delay}
+        elif '/delay?' in self.path:
+            body = {'delay': case.front_delay}
+            if case.next_relays:
+                case.proxies['nested']['now'] = case.next_relays.pop(0)
         elif self.path == 'http://echo.invalid/ip':
             body, code = case.echo, case.echo_code
             if case.next_echo:
@@ -84,6 +88,8 @@ class Monitor(unittest.TestCase):
         self.connections_code = self.echo_code = 200
         self.delay = 60
         self.delays = []
+        self.front_delay = 17
+        self.next_relays = []
         self.next_echo = None
         self.yaml = self.home / 'clash-verge.yaml'
         self.yaml.write_text('proxies:\n- name: exit\n  type: socks5\n')
@@ -130,8 +136,44 @@ Verge配置目录 = {self.home}
             if label != '链路已验证':
                 self.assertNotIn('链路已验证', out)
 
+    def delay_requests(self, node):
+        return [path for _, path in self.requests if path.startswith(f'/proxies/{node}/delay?')]
+
     def test_nested(self):
         self.status('链路已验证', '经前置 1/1')
+        self.assertFalse(self.delay_requests('relay'))
+
+    def test_missing_front_delay_is_filled_once(self):
+        out = self.cli('--watch', '3')
+        self.assertIn('本机→前置 17ms', out)
+        self.assertGreaterEqual(len(self.delay_requests('exit')), 2)
+        self.assertEqual(len(self.delay_requests('relay')), 1)
+        self.assertIn('timeout=2000&', self.delay_requests('relay')[0])
+        self.assertEqual(self.requests.count(('GET', 'http://echo.invalid/ip')), 1)
+
+    def test_front_history_avoids_probe(self):
+        self.proxies['relay']['history'] = [{'delay': 32}, {'delay': 21}]
+        out = self.cli('--watch', '2')
+        self.assertIn('本机→前置 21ms', out)
+        self.assertFalse(self.delay_requests('relay'))
+
+    def test_failed_front_fill_backs_off_without_affecting_status(self):
+        self.proxies['relay']['history'] = [{'delay': 0}]
+        self.front_delay = 0
+        out = self.cli('--watch', '3')
+        self.assertIn('链路已验证', out)
+        self.assertNotIn('本机→前置', out)
+        self.assertGreaterEqual(len(self.delay_requests('exit')), 2)
+        self.assertEqual(len(self.delay_requests('relay')), 1)
+
+    def test_front_fill_tracks_the_selected_leaf(self):
+        self.proxies['other'] = {'type': 'Socks5'}
+        self.proxies['nested']['all'].append('other')
+        self.next_relays = ['other', 'relay']
+        self.cli('--watch', '4')
+        self.assertGreaterEqual(len(self.delay_requests('exit')), 3)
+        self.assertEqual(len(self.delay_requests('relay')), 1)
+        self.assertEqual(len(self.delay_requests('other')), 1)
 
     def test_single(self):
         self.proxies['exit']['dialer-proxy'] = 'relay'
@@ -149,6 +191,8 @@ Verge配置目录 = {self.home}
     def test_direct_is_not_a_relay(self):
         self.proxies['relay']['type'] = 'Direct'
         self.status('链路待验证', '待观测')
+        self.cli('--watch', '1')
+        self.assertFalse(self.delay_requests('relay'))
 
     def test_shared_front_needs_explicit_endpoint(self):
         self.proxies['other'] = {'type': 'Socks5', 'dialer-proxy': 'relay'}
@@ -162,12 +206,14 @@ Verge配置目录 = {self.home}
         self.assertNotIn(('GET', 'http://echo.invalid/ip'), self.requests)
 
     def test_recheck_after_delay_failure(self):
-        # Successful exit, failed exit-node probe, relay probe, recovered exit-node probe.
-        self.delays = [60, 0, 10, 60]
+        # A real exit failure still needs a fresh relay diagnosis despite the recent fill.
+        self.delays = [60, 0, 60]
         self.next_echo = '198.51.100.23'
         out = self.cli('--watch', '4')
         self.assertIn('链路已验证', out)
         self.assertIn('超时', out)
+        self.assertIn('前置节点正常（17ms）', out)
+        self.assertEqual(len(self.delay_requests('relay')), 2)
         self.assertIn('出口异常', out)
         self.assertEqual(self.requests.count(('GET', 'http://echo.invalid/ip')), 2)
 
@@ -210,7 +256,17 @@ Verge配置目录 = {self.home}
     def test_group_not_selected(self):
         self.proxies['main']['now'] = 'relay'
         self.status('未监控', '出口 IP：未核验')
+        self.cli('--watch', '2')
+        self.assertFalse(self.delay_requests('relay'))
         self.assertNotIn(('GET', 'http://echo.invalid/ip'), self.requests)
+
+    def test_skipped_background_failure_does_not_repeat_front_diagnosis(self):
+        self.proxies['main']['now'] = 'relay'
+        self.delay = 0
+        self.cli('--watch', '3')
+        self.assertGreaterEqual(self.requests.count(('GET', '/connections')), 2)
+        self.assertEqual(len(self.delay_requests('exit')), 1)
+        self.assertEqual(len(self.delay_requests('relay')), 1)
 
     def test_ambiguous_node_does_not_overwrite(self):
         self.proxies['alternative'] = self.proxies['exit']
@@ -266,6 +322,7 @@ Verge配置目录 = {self.home}
         del self.proxies['exit']['dialer-proxy']
         self.status('观察中', '未生效')
         self.assertIn('观察中', self.cli('--watch', '2'))
+        self.assertFalse(self.delay_requests('relay'))
         self.cli('--diag')
 
     def test_read_only_through_failover_deadline(self):
