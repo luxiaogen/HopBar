@@ -1,8 +1,16 @@
-// CardWidgets.swift — 状态卡片用到的小部件：指标块、胶囊标签、延迟折线、快捷操作栏
+// CardWidgets.swift — 状态卡片用到的小部件：指标块、节点标签、延迟折线、快捷操作栏
 //
 // 全部是 AppKit 自绘，嵌在 NSMenuItem.view 里使用。颜色一律用系统语义色，
 // 浅色 / 深色菜单下自动适配。
 import AppKit
+
+extension NSColor {
+    // 在绘制时解析外观，避免打开菜单或切换主题后沿用旧的前景色。
+    static let hopBarDetailColor = NSColor(name: nil) { appearance in
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return NSColor(white: dark ? 1 : 0, alpha: 0.62)
+    }
+}
 
 // MARK: - 状态圆点
 
@@ -14,59 +22,38 @@ final class DotView: NSView {
     }
 }
 
-// MARK: - 胶囊标签
+// MARK: - 节点标签
 
-/// 圆角底色 + 小字。tint 为 nil 时是中性灰底，否则是该颜色的浅底 + 同色字。
-final class PillLabel: NSView {
-    private let label = NSTextField(labelWithString: "")
-    private var tint: NSColor?
-
+final class NodeLabel: NSTextField {
     init() {
         super.init(frame: .zero)
-        label.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
-        label.lineBreakMode = .byTruncatingMiddle   // 节点名很长时截中间，首尾都还认得出
-        label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 1),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
-        ])
+        isEditable = false
+        isBordered = false
+        drawsBackground = false
+        font = .systemFont(ofSize: 11, weight: .medium)
+        textColor = .labelColor
+        lineBreakMode = .byTruncatingMiddle
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentHuggingPriority(.required, for: .horizontal)
-    }
-
-    /// 允许被压缩（截中间）——给可能很长的节点名用；默认胶囊保持完整。
-    func allowCompression() {
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
 
-    func set(_ text: String, tint: NSColor? = nil) {
-        label.stringValue = text
-        label.textColor = tint ?? .secondaryLabelColor
-        self.tint = tint
+    func set(_ text: String) {
+        stringValue = text
+        toolTip = text
         isHidden = text.isEmpty
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let fill = tint?.withAlphaComponent(0.15) ?? NSColor.labelColor.withAlphaComponent(0.07)
-        fill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 }
 
 // MARK: - 指标块
 
-/// 三行：标题（小灰字）/ 数值 / 补充行（灰字或胶囊）。
+/// 三行：标题 / 数值 / 补充行。
 /// 补充行始终占位，保证三个指标块等高、内容变化时菜单不跳。
 final class MetricView: NSStackView {
+    let caption = NSTextField(labelWithString: "")
     private let value = NSTextField(labelWithString: "—")
     private let subText = NSTextField(labelWithString: " ")
-    private let subPill = PillLabel()
     /// 设置后整个指标块可点击（用于点击复制出口 IP）。
     /// 菜单里的视图不一定按常规响应链收到 mouseUp，用手势识别器更可靠。
     var onClick: (() -> Void)? {
@@ -76,32 +63,38 @@ final class MetricView: NSStackView {
         }
     }
 
-    init(title: String, monospaced: Bool = false) {
+    init(title: String, font: NSFont) {
         super.init(frame: .zero)
-        let caption = NSTextField(labelWithString: title)
-        caption.font = .systemFont(ofSize: 10)
-        caption.textColor = .secondaryLabelColor
-        value.font = monospaced
-            ? .monospacedSystemFont(ofSize: 12, weight: .medium)
-            : .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        value.lineBreakMode = .byTruncatingTail
+        caption.stringValue = title
+        caption.font = .systemFont(ofSize: 11)
+        caption.textColor = .hopBarDetailColor
+        value.font = font
+        value.lineBreakMode = .byTruncatingMiddle
         value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        subText.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        subText.textColor = .secondaryLabelColor
+        let numberLine = NSView()
+        numberLine.addSubview(value)
+        value.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            numberLine.heightAnchor.constraint(equalToConstant: 23),
+            value.leadingAnchor.constraint(equalTo: numberLine.leadingAnchor),
+            value.trailingAnchor.constraint(equalTo: numberLine.trailingAnchor),
+            value.firstBaselineAnchor.constraint(equalTo: numberLine.topAnchor, constant: 18),
+        ])
+        subText.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        subText.textColor = .hopBarDetailColor
         subText.lineBreakMode = .byTruncatingTail
         subText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        subPill.isHidden = true
-        // 两种补充行叠在一起，同一时刻只显示一种；高度按文字行固定。
-        let sub = NSStackView(views: [subText, subPill])
-        sub.orientation = .horizontal
-        sub.spacing = 0
-        sub.heightAnchor.constraint(equalToConstant: 15).isActive = true
+        subText.heightAnchor.constraint(equalToConstant: 16).isActive = true
         orientation = .vertical
         alignment = .leading
         spacing = 1
         addArrangedSubview(caption)
-        addArrangedSubview(value)
-        addArrangedSubview(sub)
+        addArrangedSubview(numberLine)
+        numberLine.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        addArrangedSubview(subText)
+        for label in [caption, subText] {
+            label.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor).isActive = true
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
@@ -111,18 +104,14 @@ final class MetricView: NSStackView {
         value.textColor = color
     }
 
-    /// 补充行显示灰字。
-    func setSub(_ text: String) {
-        subText.stringValue = text.isEmpty ? " " : text
-        subText.isHidden = false
-        subPill.isHidden = true
-    }
-
-    /// 补充行显示胶囊徽章。
-    func setSubPill(_ text: String, tint: NSColor?) {
-        subPill.set(text, tint: tint)
-        subText.isHidden = !text.isEmpty
-        subText.stringValue = " "
+    func setSub(_ text: String, mark: NSColor? = nil) {
+        let line = NSMutableAttributedString(string: text.isEmpty ? " " : text, attributes: [
+            .font: subText.font!, .foregroundColor: NSColor.hopBarDetailColor
+        ])
+        if let mark, let first = text.first {
+            line.addAttribute(.foregroundColor, value: mark, range: NSRange(location: 0, length: String(first).utf16.count))
+        }
+        subText.attributedStringValue = line
     }
 
     @objc private func clicked() { onClick?() }
@@ -134,7 +123,16 @@ final class MetricView: NSStackView {
 /// 失败的探测画成贯穿全高的浅红色背景带，一眼能看出什么时候断过。
 /// 折线保持直线段，不做平滑——平滑会削掉真实尖刺、凭空画出不存在的起伏。
 final class SparklineView: NSView {
-    var samples: [ProbeSample] = [] { didSet { needsDisplay = true } }
+    private(set) var scaleMax = 100
+    var samples: [ProbeSample] = [] {
+        didSet {
+            // 纵轴上限用 95 分位，避免单个尖刺压平整条曲线。
+            let values = samples.compactMap(\.ms).sorted()
+            let p95 = values.isEmpty ? 1 : values[min(values.count - 1, Int(Double(values.count) * 0.95))]
+            scaleMax = max(100, Int(Double(p95) * 1.25))
+            needsDisplay = true
+        }
+    }
     var slowMs: Int = 0
 
     override func draw(_ dirtyRect: NSRect) {
@@ -148,14 +146,14 @@ final class SparklineView: NSView {
 
         guard samples.count >= 2, let first = samples.first?.at else {
             let hint = NSAttributedString(string: "采样中…", attributes: [
-                .font: NSFont.systemFont(ofSize: 10),
-                .foregroundColor: NSColor.tertiaryLabelColor])
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NSColor.hopBarDetailColor])
             hint.draw(at: NSPoint(x: box.midX - hint.size().width / 2,
                                   y: box.midY - hint.size().height / 2))
             return
         }
         NSGraphicsContext.saveGraphicsState()
-        bg.addClip()   // 背景带与渐变都不超出圆角
+        bg.addClip()   // 背景带与折线都不超出圆角
         defer { NSGraphicsContext.restoreGraphicsState() }
 
         let now = Date()
@@ -165,10 +163,7 @@ final class SparklineView: NSView {
             box.minX + 4 + CGFloat(d.timeIntervalSince(start) / span) * (box.width - 8)
         }
 
-        let values = samples.compactMap(\.ms).sorted()
-        // 纵轴上限用 95 分位而不是最大值：一个 3000ms 的尖刺会把其余曲线压成一条直线。
-        let p95 = values.isEmpty ? 1 : values[min(values.count - 1, Int(Double(values.count) * 0.95))]
-        let top = Double(max(100, Int(Double(p95) * 1.25)))
+        let top = Double(scaleMax)
         func y(_ ms: Int) -> CGFloat {
             box.minY + 4 + CGFloat(min(Double(ms), top) / top) * (box.height - 8)
         }
@@ -192,7 +187,7 @@ final class SparklineView: NSView {
             line.stroke()
         }
 
-        // 按失败点切成若干连续段，每段各自填渐变、描折线。
+        // 按失败点切成若干连续段，保留断点。
         var segments: [[NSPoint]] = [[]]
         for s in samples {
             if let ms = s.ms {
@@ -202,16 +197,6 @@ final class SparklineView: NSView {
             }
         }
         let accent = NSColor.controlAccentColor
-        let gradient = NSGradient(starting: accent.withAlphaComponent(0.28),
-                                  ending: accent.withAlphaComponent(0.0))
-        for pts in segments where pts.count >= 2 {
-            let area = NSBezierPath()
-            area.move(to: NSPoint(x: pts[0].x, y: bounds.minY))
-            for p in pts { area.line(to: p) }
-            area.line(to: NSPoint(x: pts[pts.count - 1].x, y: bounds.minY))
-            area.close()
-            gradient?.draw(in: area, angle: -90)   // 上深下浅
-        }
         let path = NSBezierPath()
         path.lineWidth = 1.4
         path.lineJoinStyle = .round
@@ -221,16 +206,6 @@ final class SparklineView: NSView {
         }
         accent.setStroke()
         path.stroke()
-
-        // 右上角标纵轴上限（不是峰值，是 95 分位 × 1.25）
-        let scale = NSAttributedString(string: "上限 \(Int(top)) ms", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular),
-            .foregroundColor: NSColor.tertiaryLabelColor])
-        let origin = NSPoint(x: box.maxX - scale.size().width - 6, y: box.maxY - scale.size().height - 1)
-        NSColor.windowBackgroundColor.withAlphaComponent(0.7).setFill()
-        NSBezierPath(roundedRect: NSRect(origin: origin, size: scale.size()).insetBy(dx: -3, dy: 0),
-                     xRadius: 3, yRadius: 3).fill()
-        scale.draw(at: origin)
     }
 }
 
@@ -256,7 +231,7 @@ final class QuickActionBar: NSView {
             b.tag = i
             b.bezelStyle = .rounded
             b.controlSize = .small
-            b.font = .systemFont(ofSize: 11)
+            b.font = .systemFont(ofSize: 12)
             b.image = NSImage(systemSymbolName: a.symbol, accessibilityDescription: nil)
             b.imagePosition = .imageLeading
             b.imageHugsTitle = true

@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let card = StatusCardView()
     private lazy var quickBar = QuickActionBar(width: StatusCardView.width, actions: [
         .init(title: "检测", symbol: "arrow.clockwise", shortcut: "⌘R") { [weak self] in self?.probeNow() },
-        .init(title: "脱敏摘要", symbol: "doc.on.doc", shortcut: "⌘C") { [weak self] in self?.copyDiagnostics() },
+        .init(title: "复制脱敏摘要", symbol: "doc.on.doc", shortcut: "⌘C") { [weak self] in self?.copyDiagnostics() },
         .init(title: "ping0 复核", symbol: "safari", shortcut: "") { [weak self] in self?.openPing0() },
     ])
     private var menuOpen = false

@@ -87,13 +87,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private static let pageSize = NSSize(width: 876, height: 666)
-    private static let controlWidth: CGFloat = 424
     private var pages: [NSScrollView] = []
     private var navigation: [NSButton] = []
     private let pathDetails = NSStackView()
     private let connection = SettingsWindowController.label("正在检查…", 13, .medium)
     private let repairFiles = SettingsWindowController.label("正在检查…", 13, .medium)
-    private let backupNote = SettingsWindowController.label("", 12, .regular, .secondaryLabelColor)
+    private let backupNote = SettingsWindowController.label("", 12, .regular, .hopBarDetailColor)
     private let disclosure = NSButton()
 
     private static func pageTitle(_ section: String) -> String {
@@ -110,9 +109,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         self.onApply = onApply
         self.onOpenTextFile = onOpenTextFile
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.pageSize),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         super.init(window: window)
+        window.contentMinSize = NSSize(width: 744, height: 510)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
@@ -122,7 +122,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         let sidebar = NSStackView()
         sidebar.orientation = .vertical
         sidebar.alignment = .leading
-        sidebar.spacing = 5
+        sidebar.spacing = 4
         sidebar.edgeInsets = NSEdgeInsets(top: 46, left: 12, bottom: 20, right: 12)
         let logo = NSImageView(image: NSApp.applicationIconImage)
         logo.widthAnchor.constraint(equalToConstant: 38).isActive = true
@@ -135,7 +135,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             if section == Self.guide { sidebar.addArrangedSubview(NSView()) }
             let title = Self.pageTitle(section)
             let button = NSButton(title: "  " + title, target: self, action: #selector(selectPage(_:)))
-            button.image = NSImage(systemSymbolName: Self.icons[section] ?? "gearshape", accessibilityDescription: nil)
+            button.image = Self.sidebarIcon(Self.icons[section] ?? "gearshape")
             button.imagePosition = .imageLeading
             button.tag = index
             button.isBordered = false
@@ -143,9 +143,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             button.imageHugsTitle = true
             button.setAccessibilityLabel(title)
             button.keyEquivalent = String(index + 1)
-            let entry = Self.panel(button, inset: 11, vertical: 0, radius: 8)
+            let entry = Self.panel(button, inset: 12, vertical: 0, radius: 8)
             entry.widthAnchor.constraint(equalToConstant: 154).isActive = true
-            entry.heightAnchor.constraint(equalToConstant: 37).isActive = true
+            entry.heightAnchor.constraint(equalToConstant: 36).isActive = true
             sidebar.addArrangedSubview(entry)
             navigation.append(button)
             entries.append(entry)
@@ -154,16 +154,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             root.addSubview(page)
         }
         let openText = NSButton(title: "  打开配置文件", target: self, action: #selector(openTextFile))
-        openText.image = NSImage(systemSymbolName: "doc.plaintext", accessibilityDescription: nil)
+        openText.image = Self.sidebarIcon("doc.plaintext")
+        openText.alignment = .left
+        openText.imageHugsTitle = true
         openText.imagePosition = .imageLeading
         openText.isBordered = false
         openText.font = .systemFont(ofSize: 13)
         openText.toolTip = Config.fileURL.path
-        sidebar.addArrangedSubview(openText)
+        let fileEntry = Self.panel(openText, inset: 12, vertical: 0, radius: 8)
+        fileEntry.fillColor = .clear
+        fileEntry.widthAnchor.constraint(equalToConstant: 154).isActive = true
+        fileEntry.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        sidebar.addArrangedSubview(fileEntry)
         let divider = NSBox()
         divider.boxType = .separator
         saveNote.font = .systemFont(ofSize: 12)
-        saveNote.textColor = .secondaryLabelColor
+        saveNote.textColor = .hopBarDetailColor
         let foot = NSStackView(views: [saveNote, NSView()])
         for v in [sidebar, divider, foot] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -222,6 +228,20 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         window?.recalculateKeyViewLoop()
     }
 
+    // 给宽窄不同的 SF Symbols 留同一列，侧栏标题从同一位置开始。
+    private static func sidebarIcon(_ name: String) -> NSImage? {
+        guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular)) else { return nil }
+        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+            symbol.draw(at: NSPoint(x: floor(rect.midX - symbol.size.width / 2),
+                                   y: floor(rect.midY - symbol.size.height / 2)),
+                        from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     private static func label(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular,
                               _ color: NSColor = .labelColor) -> NSTextField {
         let label = NSTextField(labelWithString: text)
@@ -253,19 +273,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     // 组标题以组内第一个字段为索引，配置文件保留原有节名与顺序。
     private static let groupTitles = [
         "本地代理端口": "出口 IP 校验", "内核socket": "连接路径", "Verge配置目录": "链路自愈所需文件",
-        "被监控节点": "代理链路", "期望出口IP": "出口与连接校验",
+        "被监控节点": "节点与代理组", "期望出口IP": "出口与连接校验",
         "探测间隔秒": "延迟测试", "出口校验间隔秒": "出口 IP 校验", "连续失败判定次数": "异常判定",
         "系统通知": "通知与菜单栏", "稳定提醒秒数": "恢复与提醒间隔", "唤醒静默秒": "静默时段",
         "自动降级": "切换备用节点", "允许链路自愈": "修复链路配置",
     ]
 
     private static let descriptions = [
-        guide: "HopBar 在屏幕顶部的菜单栏里运行。点 H 图标，随时查看流量有没有经过前置节点。",
+        guide: "点屏幕顶部菜单栏的 H 图标，查看流量是否经过前置节点。",
         "检测路径": "HopBar 会自动连接 Clash Verge。连接正常时，无需手动设置。",
-        "监控对象": "选择要监控的链路，并填写期望出口 IP 以验证实际出口。",
-        "探测": "分别设置延迟测试和出口校验的频率，调整异常判定阈值。",
-        "提醒": "选择通知方式，设置链路恢复后的观察时间和免打扰时段。",
-        "自动干预": "默认关闭。自动降级会切换代理组，链路自愈会改写并重载 Clash Verge 配置。",
+        "监控对象": "选择链路的最后一跳作为被监控节点，再核对前置节点和出口 IP。",
+        "探测": "延迟测试和出口校验各自定时运行。间隔越短，请求越频繁。",
+        "提醒": "免打扰时段内，菜单栏仍会显示链路状态。",
+        "自动干预": "默认关闭。自动降级会切换节点，链路自愈会改写并重载 Clash Verge 配置。",
     ]
 
     private func buildPage(_ section: String) -> NSScrollView {
@@ -278,7 +298,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         let doc = FlippedView()
         doc.translatesAutoresizingMaskIntoConstraints = false
         let heading = Self.label(section == Self.guide ? "欢迎使用 HopBar" : Self.pageTitle(section), 23, .bold)
-        let intro = Self.label(Self.descriptions[section] ?? "", 13, .regular, .secondaryLabelColor)
+        let intro = Self.label(Self.descriptions[section] ?? "", 13, .regular, .hopBarDetailColor)
         if section == "自动干预" {
             intro.stringValue = "⚠︎ " + intro.stringValue
             intro.textColor = .labelColor
@@ -286,8 +306,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         let stack = NSStackView(views: [heading, intro])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 9
-        stack.setCustomSpacing(5, after: heading)
+        stack.spacing = 8
+        stack.setCustomSpacing(4, after: heading)
+        intro.cell?.usesSingleLineMode = false
+        intro.maximumNumberOfLines = 0
+        intro.lineBreakMode = .byWordWrapping
+        intro.cell?.wraps = true
+        intro.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60).isActive = true
         stack.edgeInsets = NSEdgeInsets(top: 14, left: 30, bottom: 16, right: 30)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let fields = Settings.fields.filter { $0.section == section }
@@ -344,7 +369,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         for (icon, title) in [("laptopcomputer", "本机"), ("arrow.triangle.branch", "前置节点"),
                               ("server.rack", "末端节点"), ("globe", "出口 IP")] {
             if !route.arrangedSubviews.isEmpty {
-                route.addArrangedSubview(Self.label("→", 17, .medium, .secondaryLabelColor))
+                route.addArrangedSubview(Self.label("→", 17, .medium, .hopBarDetailColor))
             }
             let image = NSImageView()
             image.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
@@ -367,7 +392,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             number.alignment = .center
             number.widthAnchor.constraint(equalToConstant: 24).isActive = true
             let detail = NSTextField(wrappingLabelWithString: step.body)
-            detail.textColor = .secondaryLabelColor
+            detail.textColor = .hopBarDetailColor
             detail.font = .systemFont(ofSize: 13)
             let text = NSStackView(views: [Self.label(step.title, 14, .semibold), detail])
             text.orientation = .vertical
@@ -387,35 +412,41 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         }
         stack.setCustomSpacing(16, after: stack.arrangedSubviews.last!)
         stack.addArrangedSubview(Self.label("显示「链路空闲」？用这条链路播放视频，再点「检测」。", 13, .medium))
-        stack.addArrangedSubview(Self.label("探测会访问外部延迟测试和 IP 查询服务。新用户默认关闭自动降级和链路自愈。", 12, .regular, .secondaryLabelColor))
+        stack.addArrangedSubview(Self.label("探测会访问外部测速和 IP 查询服务。自动降级和链路自愈默认关闭。", 12, .regular, .hopBarDetailColor))
     }
 
     private func addConnectionSummary(to stack: NSStackView) {
-        stack.setCustomSpacing(21, after: stack.arrangedSubviews.last!)
+        stack.setCustomSpacing(20, after: stack.arrangedSubviews.last!)
         stack.addArrangedSubview(Self.label("本机连接", 14, .semibold))
         let group = groupBox(on: stack, spacing: 14)
         for (icon, name, note, status) in [
             ("network", "Clash Verge", "读取代理节点和代理组", connection),
-            ("wrench.and.screwdriver", "自动修复所需文件", "只有启用链路自愈时才需要，不影响日常监控", repairFiles)
+            ("wrench.and.screwdriver", "链路自愈文件", "仅自动修复时需要", repairFiles)
         ] {
             let image = NSImageView()
             image.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
             image.symbolConfiguration = .init(pointSize: 17, weight: .medium)
-            image.contentTintColor = .controlAccentColor
+            image.contentTintColor = .secondaryLabelColor
             image.widthAnchor.constraint(equalToConstant: 26).isActive = true
             let text = NSStackView(views: [Self.label(name, 14, .medium),
-                                          Self.label(note, 12, .regular, .secondaryLabelColor)])
+                                          Self.label(note, 12, .regular, .hopBarDetailColor)])
             text.orientation = .vertical
             text.alignment = .leading
             text.spacing = 4
+            status.cell?.usesSingleLineMode = false
+            status.alignment = .right
+            status.maximumNumberOfLines = 0
+            status.lineBreakMode = .byWordWrapping
+            status.cell?.wraps = true
+            status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let line = NSStackView(views: [image, text, NSView(), status])
-            line.spacing = 10
+            line.spacing = 8
             appendRow(line, to: group)
         }
     }
 
     private func addPathDetails(_ fields: [Settings.Field], to stack: NSStackView) {
-        stack.setCustomSpacing(23, after: stack.arrangedSubviews.last!)
+        stack.setCustomSpacing(20, after: stack.arrangedSubviews.last!)
         disclosure.title = "高级路径设置"
         disclosure.setAccessibilityRole(.disclosureTriangle)
         disclosure.bezelStyle = .rounded
@@ -427,10 +458,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         disclosure.action = #selector(togglePaths)
         let line = NSStackView(views: [disclosure, backupNote])
         stack.addArrangedSubview(line)
-        stack.addArrangedSubview(Self.label("查看文件位置、添加备用路径或切换为手动设置。", 12, .regular, .secondaryLabelColor))
+        stack.addArrangedSubview(Self.label("可手动指定文件位置，或添加备用连接路径。", 12, .regular, .hopBarDetailColor))
         pathDetails.orientation = .vertical
         pathDetails.alignment = .leading
-        pathDetails.spacing = 9
+        pathDetails.spacing = 8
         stack.addArrangedSubview(pathDetails)
         pathDetails.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60).isActive = true
         addFields(fields, to: pathDetails)
@@ -456,20 +487,34 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         for field in fields {
             let title = Self.groupTitles[field.key]
             if title != nil || group == nil {
-                if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(21, after: last) }
+                if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(20, after: last) }
                 stack.addArrangedSubview(Self.label(title ?? field.section, 14, .semibold))
                 group = groupBox(on: stack, spacing: fields.count <= 5 ? 12 : 8)
             }
             let row = Row(field: field)
             rows.append(row)
             let (name, control, help) = makeRow(row)
-            let line = NSStackView(views: [name, control, NSView(), help])
+            let line = NSStackView(views: [name, control, help])
             line.alignment = .top
-            line.spacing = 10
-            name.widthAnchor.constraint(equalToConstant: 118).isActive = true
+            line.spacing = 12
+            name.widthAnchor.constraint(equalToConstant: 116).isActive = true
+            help.trailingAnchor.constraint(equalTo: line.trailingAnchor).isActive = true
+            control.trailingAnchor.constraint(equalTo: help.leadingAnchor, constant: -12).isActive = true
             appendRow(line, to: group!)
         }
     }
+
+    // 仅解释含义容易混淆的阈值，详细规则仍由右侧说明按钮提供。
+    private static let numberHints = [
+        "连续失败判定次数": "达到此次数才判为超时",
+        "延迟偏高毫秒": "超过此值时标记为延迟偏高",
+        "稳定提醒秒数": "节点稳定后提醒你切回",
+        "超时恢复观察秒": "超时恢复后先观察再判断",
+        "稳定提醒冷却分钟": "两次切回提醒的最短间隔",
+        "唤醒静默秒": "唤醒后暂不发送通知",
+        "降级触发秒": "持续超时后切到备用节点",
+        "恢复切回秒": "恢复并保持稳定后切回",
+    ]
 
     private func makeRow(_ row: Row) -> (NSView, NSView, NSView) {
         let id = NSUserInterfaceItemIdentifier(row.field.key)
@@ -517,18 +562,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             controls = [sw]
             if row.field.key == "允许链路自愈" || row.field.key == "自动降级" {
                 let effect = row.field.key == "自动降级" ? "链路持续超时后切到备用节点" : "前置丢失时改写配置并重载内核"
-                controls.append(Self.label(effect, 12, .regular, .secondaryLabelColor))
+                controls.append(Self.label(effect, 12, .regular, .hopBarDetailColor))
             }
 
         case .number:
             let tf = textField()
             tf.alignment = .right
+            tf.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
             tf.widthAnchor.constraint(equalToConstant: 90).isActive = true
             controls = [tf]
             if let unit {
                 let u = NSTextField(labelWithString: unit)
-                u.textColor = .secondaryLabelColor
+                u.textColor = .hopBarDetailColor
                 controls.append(u)
+            }
+            if let hint = Self.numberHints[row.field.key] {
+                controls.append(Self.label(hint, 12, .regular, .hopBarDetailColor))
             }
 
         case .path:
@@ -536,12 +585,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             auto.identifier = id
             row.autoBox = auto
             let tf = textField()
-            tf.widthAnchor.constraint(equalToConstant: 298).isActive = true
             let browse = NSButton(title: "浏览…", target: self, action: #selector(browse(_:)))
             browse.identifier = id
             browse.bezelStyle = .rounded
             browse.controlSize = .small
-            controls = [auto, tf, NSView(), browse]
+            controls = [auto, tf, browse]
 
         case .pathList:
             let tf = textField()
@@ -570,13 +618,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         if let tf = row.input, row.kind.stretches {
             tf.setContentHuggingPriority(.defaultLow, for: .horizontal)
             tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            line.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
 
         row.status.font = .systemFont(ofSize: 12)
-        row.status.textColor = .secondaryLabelColor
-        row.status.preferredMaxLayoutWidth = Self.controlWidth
-        row.status.widthAnchor.constraint(lessThanOrEqualToConstant: Self.controlWidth).isActive = true
+        row.status.textColor = .hopBarDetailColor
+        row.status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         row.status.isHidden = true
         row.status.isSelectable = true      // 路径之类的检测结果可以直接选中复制
 
@@ -584,12 +630,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = 4
+        column.setContentHuggingPriority(.init(1), for: .horizontal)
+        column.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        row.status.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        if row.kind.stretches {
+            line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
 
         // 右列：信息按钮
         let help = NSButton(title: "", target: self, action: #selector(showHelp(_:)))
         help.isBordered = false
         help.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: name + "说明")
         help.contentTintColor = .secondaryLabelColor
+        help.widthAnchor.constraint(equalToConstant: 24).isActive = true
         help.heightAnchor.constraint(equalToConstant: 23).isActive = true
         help.identifier = id
         help.toolTip = helpText(row)
@@ -648,7 +701,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         tf.cell?.isScrollable = !auto
         tf.cell?.wraps = auto
         tf.lineBreakMode = auto ? .byWordWrapping : .byTruncatingMiddle
-        tf.preferredMaxLayoutWidth = auto ? 294 : 0
         tf.isBezeled = !auto
         tf.drawsBackground = !auto
         tf.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -693,11 +745,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         switch row.field.key {
         case "期望出口IP":
             let list = Settings.parseList(v)
-            if list.isEmpty { return ("留空仅展示实测 IP，无法验证出口", .secondaryLabelColor) }
+            if list.isEmpty { return ("未填写时只显示实测 IP，无法确认出口是否匹配", .secondaryLabelColor) }
             let bad = list.filter { !Self.looksLikeIP($0) }
             return bad.isEmpty ? ("多个 IP 用逗号分隔，匹配任意一个即可", .secondaryLabelColor) : ("⚠︎ 这些看起来不像 IP：\(bad.joined(separator: "、"))", .systemOrange)
         case "家宽socket地址":
-            return (v.isEmpty ? "从连接表自动识别" : "使用 IP 和端口匹配连接，留空可自动识别", .secondaryLabelColor)
+            return (v.isEmpty ? "自动识别末端地址。多个节点共用前置时，请填写 IP 和端口。" : "按此 IP 和端口识别连接，留空则自动识别", .secondaryLabelColor)
         case "延迟测试地址", "出口校验地址":
             let bad = Settings.parseList(v).filter { !$0.hasPrefix("http://") && !$0.hasPrefix("https://") }
             return bad.isEmpty ? nil : ("⚠︎ 应以 http:// 或 https:// 开头", .systemOrange)
@@ -709,7 +761,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             return ("每天 \(fmt(a)) 至\(b <= a ? "次日 " : "")\(fmt(b)) 不弹通知、不响提示音"
                     + (QuietHours.contains(v) ? "（此刻正处于免打扰）" : ""), .secondaryLabelColor)
         case "稳定提醒秒数", "延迟偏高毫秒", "稳定提醒冷却分钟", "唤醒静默秒":
-            return Double(v) == 0 ? ("0 = 关闭", .secondaryLabelColor) : nil
+            return Double(v) == 0 ? ("设为 0 时关闭", .secondaryLabelColor) : nil
         default:
             return nil
         }
@@ -730,8 +782,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func showStatus(_ text: String, in label: NSTextField, color: NSColor?) {
+        let prominent = label === connection || label === repairFiles || color == .systemRed || color == .systemOrange
         let status = NSMutableAttributedString(string: text, attributes: [
-            .foregroundColor: label === connection || label === repairFiles ? NSColor.labelColor : NSColor.secondaryLabelColor,
+            .foregroundColor: prominent ? NSColor.labelColor : NSColor.hopBarDetailColor,
             .font: label.font!
         ])
         if let color, let mark = text.first, "✓⚠︎✗".contains(mark) {
@@ -981,7 +1034,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         if cfg.proxyPort > 0 {
             let nc = Exec.run("/usr/bin/nc", ["-z", "-G", "1", "127.0.0.1", String(cfg.proxyPort)], timeout: 3)
             r.messages["本地代理端口"] = nc.ok
-                ? ("✓ 端口可连接，用于检查出口 IP", ok)
+                ? ("✓ 端口可连接", ok)
                 : ("✗ 连不上此端口，请核对 Clash Verge 的混合代理端口", bad)
         } else {
             r.messages["本地代理端口"] = ("端口设为 0，已关闭出口 IP 校验", .secondaryLabelColor)
@@ -1011,7 +1064,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private func adopt(_ result: CheckResult, cfg: Config) {
         kernel = result.kernel
         if result.kernel == nil {
-            showStatus("⚠︎ 无法读取节点，请检查 Clash Verge 是否正在运行", in: connection, color: .systemOrange)
+            showStatus("⚠︎ 无法读取节点，请检查 Clash Verge", in: connection, color: .systemOrange)
         } else if result.usingFallback {
             showStatus("⚠︎ 已通过备用路径连接，请检查手动路径", in: connection, color: .systemOrange)
         } else {
@@ -1020,7 +1073,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         if result.autoPaths["Verge配置目录"] == nil {
             showStatus("⚠︎ 找不到配置文件，自愈不可用", in: repairFiles, color: .systemOrange)
         } else if result.autoPaths["内核程序"] == nil {
-            showStatus("⚠︎ 缺少检查程序，自愈时会跳过语法检查", in: repairFiles, color: .systemOrange)
+            showStatus("⚠︎ 缺少内核程序，自愈时跳过语法检查", in: repairFiles, color: .systemOrange)
         } else {
             showStatus("✓ 文件齐全", in: repairFiles, color: .systemGreen)
         }
@@ -1040,7 +1093,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private func fillNodeRow(_ row: Row, cfg: Config) {
         guard let cb = row.input as? NSComboBox else { return }
         guard let k = kernel else {
-            row.check = ("内核未连接，列不出节点；可直接手动输入", .secondaryLabelColor)
+            row.check = ("暂时无法读取列表，可手动输入", .secondaryLabelColor)
             return
         }
         // 下拉列表
@@ -1074,27 +1127,27 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         switch row.field.key {
         case "被监控节点":
             if v.isEmpty {
-                row.check = ("⚠︎ 未指定，程序无法监控；可从下拉里选，或用菜单「设置 ▸ 重新自动探测链路」", warn)
+                row.check = ("⚠︎ 请选择末端节点，或从菜单栏「更多」重新探测链路并写入设置", warn)
             } else if !k.nodes.contains(v) {
-                row.check = ("⚠︎ 内核里没有这个节点（名字要完全一致）", warn)
+                row.check = ("⚠︎ 找不到此节点，请核对名称或从列表重新选择", warn)
             } else if let front = k.fronts[v] {
                 row.check = ("✓ 已配置前置节点 \(front)", ok)
             } else {
-                row.check = ("⚠︎ 这个节点没有 dialer-proxy，链式代理未建立（请在 Clash Verge「链式代理」里设置前置）", warn)
+                row.check = ("⚠︎ 此节点未设置前置，请在 Clash Verge 的「链式代理」中添加", warn)
             }
         case "前置节点":
             if v.isEmpty {
-                row.check = ("留空 = 以内核实际的 dialer-proxy 为准", .secondaryLabelColor)
+                row.check = ("留空则使用 Clash Verge 中的前置节点", .secondaryLabelColor)
             } else if !k.nodes.contains(v) && k.groups[v] == nil {
-                row.check = ("⚠︎ 内核里没有这个节点或前置组", warn)
+                row.check = ("⚠︎ 找不到前置节点或代理组，请核对名称", warn)
             } else if let live = k.fronts[cfg.chainNode], live != v {
-                row.check = ("⚠︎ 内核里「\(cfg.chainNode)」实际的前置是「\(live)」，程序运行时会自动改成它", warn)
+                row.check = ("⚠︎ 「\(cfg.chainNode)」实际使用「\(live)」作前置，运行时会自动更新", warn)
             } else {
-                row.check = ("✓ 内核已识别此节点", ok)
+                row.check = ("✓ 已找到此节点", ok)
             }
         case "代理组":
             if v.isEmpty {
-                row.check = ("留空 = 自动找包含被监控节点的组", .secondaryLabelColor)
+                row.check = ("留空则自动查找包含被监控节点的代理组", .secondaryLabelColor)
             } else if let g = k.groups[v] {
                 if g.now.isEmpty {
                     row.check = ("⚠︎ 未读到代理组的当前选择", warn)
@@ -1112,7 +1165,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             if v.isEmpty {
                 row.check = ("留空时使用前置节点", .secondaryLabelColor)
             } else {
-                row.check = k.nodes.contains(v) ? ("✓ 内核已识别此节点", ok) : ("⚠︎ 内核里没有这个节点", warn)
+                row.check = k.nodes.contains(v) ? ("✓ 已找到此节点", ok) : ("⚠︎ 找不到此节点，请重新选择", warn)
             }
         }
     }

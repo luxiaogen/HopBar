@@ -11,25 +11,23 @@ final class StatusCardView: NSView {
     static let width: CGFloat = 380
 
     private let dot = DotView()
-    private let headline = StatusCardView.label(size: 14, weight: .semibold)
-    private let duration = StatusCardView.label(size: 11, color: .secondaryLabelColor)
-    // 拓扑：本机 → [前置] → [家宽节点] → 目标站，节点名做成胶囊
-    private let chainHead = StatusCardView.label(size: 11, color: .secondaryLabelColor)
-    private let frontPill = PillLabel()
-    private let frontArrow = StatusCardView.label(size: 11, color: .secondaryLabelColor)
-    private let nodePill = PillLabel()
-    private let chainTail = StatusCardView.label(size: 11, color: .secondaryLabelColor)
-    private let metricLatency = MetricView(title: "整段延迟")
-    private let metricFront = MetricView(title: "本机→前置")
-    private let metricExit = MetricView(title: "出口 IP · 点击复制", monospaced: true)
+    private let headline = StatusCardView.label(size: 16, weight: .semibold)
+    private let duration = StatusCardView.label(size: 11, color: .hopBarDetailColor)
+    // 拓扑：本机 → 前置 → 末端 → 目标站
+    private let chainHead = StatusCardView.label(size: 11, color: .hopBarDetailColor)
+    private let frontName = NodeLabel()
+    private let frontArrow = StatusCardView.label(size: 11, color: .hopBarDetailColor)
+    private let nodeName = NodeLabel()
+    private let chainTail = StatusCardView.label(size: 11, color: .hopBarDetailColor)
+    private let metricLatency = MetricView(title: "整段延迟", font: .monospacedDigitSystemFont(ofSize: 18, weight: .semibold))
+    private let metricFront = MetricView(title: "本机 → 前置", font: .monospacedDigitSystemFont(ofSize: 14, weight: .medium))
+    private let metricExit = MetricView(title: "出口 IP · 点击复制", font: .monospacedSystemFont(ofSize: 12, weight: .medium))
     private let sparkline = SparklineView()
-    private let statAvailability = PillLabel()
-    private let statMedian = PillLabel()
-    private let statFailures = PillLabel()
-    private let footer = StatusCardView.label(size: 10, color: .tertiaryLabelColor)
-    private let note = StatusCardView.label(size: 11, color: .secondaryLabelColor)
+    private let stats = StatusCardView.label(size: 11, color: .hopBarDetailColor)
+    private let historyTitle = StatusCardView.label(size: 11, weight: .medium, color: .hopBarDetailColor)
+    private let footer = StatusCardView.label(size: 11, color: .hopBarDetailColor)
+    private let note = StatusCardView.label(size: 12, color: .hopBarDetailColor)
 
-    /// 点了复制之后，出口 IP 下方短暂显示「已复制」。
     private var copiedUntil = Date.distantPast
     private var lastArgs: (Snapshot, Config, String, NSColor)?
 
@@ -41,10 +39,15 @@ final class StatusCardView: NSView {
         note.cell?.wraps = true
         chainHead.setContentCompressionResistancePriority(.required, for: .horizontal)
         frontArrow.setContentCompressionResistancePriority(.required, for: .horizontal)
-        chainTail.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        frontPill.allowCompression()   // 前置节点名可能很长，只压它
-        duration.setContentCompressionResistancePriority(.required, for: .horizontal)
-
+        chainTail.setContentCompressionResistancePriority(.required, for: .horizontal)
+        // 两个长名称各保留可辨认的首尾，短名称按实际宽度显示。
+        for name in [frontName, nodeName] {
+            let readable = name.widthAnchor.constraint(greaterThanOrEqualToConstant: 100)
+            readable.priority = .init(500)
+            readable.isActive = true
+        }
+        headline.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        duration.lineBreakMode = .byTruncatingMiddle
 
         dot.translatesAutoresizingMaskIntoConstraints = false
         dot.widthAnchor.constraint(equalToConstant: 12).isActive = true
@@ -56,7 +59,7 @@ final class StatusCardView: NSView {
         top.spacing = 8
         top.alignment = .centerY
 
-        let chain = NSStackView(views: [chainHead, frontPill, frontArrow, nodePill, chainTail, Self.spacer()])
+        let chain = NSStackView(views: [chainHead, frontName, frontArrow, nodeName, chainTail, Self.spacer()])
         chain.orientation = .horizontal
         chain.distribution = .fill
         chain.spacing = 4
@@ -64,33 +67,30 @@ final class StatusCardView: NSView {
 
         let metrics = NSStackView(views: [metricLatency, metricFront, metricExit])
         metrics.orientation = .horizontal
-        metrics.distribution = .fillEqually
+        metrics.distribution = .fill
+        metrics.alignment = .top
+        metricLatency.widthAnchor.constraint(equalToConstant: 94).isActive = true
+        metricFront.widthAnchor.constraint(equalToConstant: 104).isActive = true
         metrics.spacing = 8
-        metricExit.toolTip = "点击复制出口 IP"
         metricExit.onClick = { [weak self] in self?.copyExitIP() }
 
         sparkline.translatesAutoresizingMaskIntoConstraints = false
         sparkline.heightAnchor.constraint(equalToConstant: 46).isActive = true
 
-        let statsCaption = StatusCardView.label(size: 10, color: .secondaryLabelColor)
-        statsCaption.stringValue = "近 1 小时"
-        let stats = NSStackView(views: [statsCaption, statAvailability, statMedian, statFailures, Self.spacer()])
-        stats.orientation = .horizontal
-        stats.distribution = .fill
-        stats.spacing = 6
-        stats.alignment = .centerY
-
-        let stack = NSStackView(views: [top, chain, metrics, sparkline, stats, note, footer])
+        let history = NSStackView(views: [historyTitle, Self.spacer(), footer])
+        let divider = NSBox()
+        divider.boxType = .separator
+        let stack = NSStackView(views: [top, note, chain, divider, metrics, history, sparkline, stats])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
         stack.setCustomSpacing(10, after: chain)
-        stack.setCustomSpacing(8, after: metrics)
-        stack.setCustomSpacing(5, after: sparkline)
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 6, right: 16)
+        stack.setCustomSpacing(10, after: divider)
+        stack.setCustomSpacing(10, after: metrics)
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 8, right: 16)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        for v in [top, chain, metrics, sparkline, stats, note] as [NSView] {
+        for v in [top, note, chain, divider, metrics, history, sparkline, stats] as [NSView] {
             v.widthAnchor.constraint(equalToConstant: Self.width - 32).isActive = true
         }
         NSLayoutConstraint.activate([
@@ -104,7 +104,7 @@ final class StatusCardView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
 
-    /// 行内弹性占位：最先被拉伸、最先被压缩，保证两侧的文字与胶囊按真实宽度显示。
+    /// 行内弹性占位：最先被拉伸、最先被压缩，保证两侧的文字按真实宽度显示。
     private static func spacer() -> NSView {
         let v = NSView()
         v.setContentHuggingPriority(.init(1), for: .horizontal)
@@ -142,6 +142,7 @@ final class StatusCardView: NSView {
         lastArgs = (snap, config, text, color)
         dot.color = color
         headline.stringValue = text
+        headline.toolTip = text
         var since: [String] = []
         if let start = snap.stateSince, snap.state != .unknown {
             since.append("已持续 " + Text.duration(Date().timeIntervalSince(start)))
@@ -151,35 +152,36 @@ final class StatusCardView: NSView {
             since.append(Text.timeAgo(snap.lastOKAt) + "节点可达")
         }
         duration.stringValue = since.joined(separator: " · ")
+        duration.toolTip = duration.stringValue
 
         updateChain(snap, config)
         updateMetrics(snap, config)
 
-        // 折线 + 统计胶囊
+        // 历史统计与当前状态分开显示。
         sparkline.samples = snap.samples
         sparkline.slowMs = config.slowLatencyMs
-        if snap.samples.isEmpty {
-            statAvailability.set("暂无采样")
-            statMedian.set("")
-            statFailures.set("")
-        } else {
-            if let a = snap.availability() {
-                statAvailability.set("节点成功率 " + String(format: a >= 0.999 ? "%.0f%%" : "%.1f%%", a * 100))
-            } else {
-                statAvailability.set("")
-            }
-            statMedian.set(snap.medianLatency().map { "中位 \($0) ms" } ?? "")
-            let fails = snap.samples.filter { $0.ms == nil }.count
-            statFailures.set("失败 \(fails) 次", tint: fails > 0 ? .systemRed : nil)
+        historyTitle.stringValue = snap.samples.count < 2 ? "近 1 小时" : "近 1 小时 · 图表上限 \(sparkline.scaleMax) ms"
+        var summary: [String] = []
+        if let a = snap.availability() {
+            summary.append("节点成功率 " + String(format: a >= 0.999 ? "%.0f%%" : "%.1f%%", a * 100))
         }
+        if let median = snap.medianLatency() { summary.append("中位 \(median) ms") }
+        if !snap.samples.isEmpty {
+            let fails = snap.samples.filter { $0.ms == nil }.count
+            summary.append(fails > 0 ? "⚠︎ 失败 \(fails) 次" : "失败 0 次")
+        }
+        stats.stringValue = summary.isEmpty ? "暂无采样" : summary.joined(separator: "   ·   ")
+        stats.toolTip = stats.stringValue
 
         // 备注：只放「此刻需要知道」的一句话；完整信息在「详情」子菜单与诊断摘要里。
-        note.stringValue = "节点\(snap.nodeLabel) · 出口\(snap.exitLabel) · \(snap.observationLabel)"
+        let route = snap.evidence.observation == .confirmed
+            ? "\(snap.evidence.chained)/\(snap.evidence.total) 条连接经过前置" : snap.observationLabel
+        note.stringValue = "节点\(snap.nodeLabel) · 出口\(snap.exitLabel) · \(route)"
             + (snap.lastError.map { "\n" + $0 } ?? "")
-        note.isHidden = note.stringValue.isEmpty
+        note.toolTip = note.stringValue
 
-        // 内核版本只在「详情」里看，卡片底部只留探测时间。
-        footer.stringValue = "上次探测 \(Text.clock(snap.updatedAt))"
+        // 内核版本只在「详情」里看。
+        footer.stringValue = snap.updatedAt.map { "上次探测 \(Text.clock($0))" } ?? "等待首次探测"
 
         layoutSubtreeIfNeeded()
         setFrameSize(fittingSize)
@@ -190,20 +192,20 @@ final class StatusCardView: NSView {
         chainHead.stringValue = "本机 →"
         guard !config.chainNode.isEmpty else {
             chainHead.stringValue = "尚未指定被监控节点"
-            for v in [frontPill, nodePill] { v.set("") }
+            for v in [frontName, nodeName] { v.set("") }
             frontArrow.isHidden = true
             chainTail.stringValue = ""
             return
         }
-        nodePill.set(config.chainNode)
+        nodeName.set(config.chainNode)
         if snap.chainConfigured, !front.isEmpty {
-            frontPill.set(front)
+            frontName.set(front)
             frontArrow.isHidden = false
             frontArrow.stringValue = "→"
             chainTail.stringValue = "→ 目标站"
-            chainTail.textColor = .secondaryLabelColor
+            chainTail.textColor = .hopBarDetailColor
         } else {
-            frontPill.set("")
+            frontName.set("")
             frontArrow.isHidden = true
             chainTail.stringValue = "⚠︎ 无前置，链式代理未建立"
             chainTail.textColor = .systemOrange
@@ -216,11 +218,11 @@ final class StatusCardView: NSView {
             metricLatency.set("\(ms) ms", color: slow ? .systemOrange : .labelColor)
             metricLatency.setSub(slow ? "偏高（>\(config.slowLatencyMs)）" : "")
         } else {
-            metricLatency.set("—", color: .secondaryLabelColor)
+            metricLatency.set("—", color: .hopBarDetailColor)
             metricLatency.setSub("")
         }
 
-        // 主数字只放前段；「整段 − 前段」作为次级灰字，焦点留给两个核心数字。
+        // 后段由整段减去前段估算。
         if snap.chainConfigured, let f = snap.frontLatencyMs {
             metricFront.set("\(f) ms")
             if let whole = snap.latencyMs {
@@ -230,24 +232,26 @@ final class StatusCardView: NSView {
                 metricFront.setSub("")
             }
         } else {
-            metricFront.set("—", color: .secondaryLabelColor)
+            metricFront.set("—", color: .hopBarDetailColor)
             metricFront.setSub("")
         }
 
+        metricExit.caption.stringValue = snap.exitIP == nil ? "出口 IP" : "出口 IP · 点击复制"
+        metricExit.toolTip = snap.exitIP.map { "\($0) · 点击复制" }
         if let ip = snap.exitIP {
             metricExit.set(ip)
             if Date() < copiedUntil {
-                metricExit.setSubPill("已复制", tint: .controlAccentColor)
+                metricExit.setSub("已复制")
             } else {
                 // 程序只校验「与期望出口一致」，不判断 IP 纯净度，徽章措辞照实写。
                 switch snap.exitIPMatches {
-                case .some(true): metricExit.setSubPill("✓ 符合预期", tint: .systemGreen)
-                case .some(false): metricExit.setSubPill("✗ 非期望出口", tint: .systemRed)
+                case .some(true): metricExit.setSub("✓ 符合预期", mark: .systemGreen)
+                case .some(false): metricExit.setSub("✗ 非期望出口", mark: .systemRed)
                 case .none: metricExit.setSub("未核验")
                 }
             }
         } else {
-            metricExit.set(snap.exitLabel, color: .secondaryLabelColor)
+            metricExit.set(snap.exitLabel, color: .hopBarDetailColor)
             metricExit.setSub("")
         }
     }
