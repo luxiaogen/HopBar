@@ -205,7 +205,7 @@ enum Settings {
             \.exitCheckIntervalSec, min: 5, max: 3600),
         num("探测", "出口校验超时秒", ["单个出口校验地址的超时。"], \.exitCheckTimeoutSec, min: 1, max: 60),
         list("探测", "出口校验地址", ["返回本机出口 IP 的网址，按顺序回退，逗号分隔。"], \.exitCheckURLs),
-        flag("探测", "检查AI出口", ["每分钟检查选中的 AI 服务。关闭后停止检测并隐藏菜单栏国家码。"], \.checkAIExits),
+        flag("探测", "检查AI出口", ["每 2 秒读取本机代理的连接和网络设置，每分钟检测出口。关闭后停止检查并隐藏国家码。"], \.checkAIExits),
         Field(section: "探测", key: "AI监控组合",
               help: ["Claude 和 Codex 通过本机代理检测出口。Gemini 和 Antigravity 仅观察活动连接和直连风险。",
                      AIService.allCases.map(\.selectionTitle).joined(separator: "、")],

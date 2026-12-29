@@ -33,8 +33,8 @@ precondition(alerts.update(same) == nil)
 precondition(alerts.update(split) != nil && alerts.update(split) == nil)
 precondition(alerts.update(partial) == nil && alerts.update(partial) != nil && alerts.update(partial) == nil)
 precondition(alerts.update(split) == nil)
-precondition(alerts.update(AIReport(traces: [.claude: jp], network: network)) != nil)
-precondition(alerts.update(AIReport(traces: [.claude: jp], network: network)) == nil)
+precondition(alerts.observe(AIReport(traces: [.claude: jp], network: network)) != nil)
+precondition(alerts.observe(AIReport(traces: [.claude: jp], network: network)) == nil)
 precondition(!Settings.parse("检查AI出口 = 否").config.checkAIExits)
 var rotation = AIAlerts()
 let changed = AITrace(ip: "192.0.2.2", code: "US", ms: 2)
@@ -111,7 +111,7 @@ for service in AIService.allCases {
     let decoded = try! JSONDecoder().decode(Config.self, from: JSONEncoder().encode(cfg))
     precondition(decoded.aiService == service)
 }
-let observed = AINetwork(connections: [
+let observed = AINetwork(config: ["mode":"rule"], connections: [
     ["metadata": ["host": "api.anthropic.com"], "chains": ["DIRECT"]],
     ["metadata": ["host": "GEMINI.GOOGLE.COM"], "chains": ["Relay A"]],
     ["metadata": ["host": "generativelanguage.googleapis.com"], "chains": ["Relay B"]],
@@ -125,7 +125,7 @@ precondition(only.services == [.codex] && only.badge == "US" && only.summary == 
 precondition(same.probeServices == [.claude, .codex])
 precondition(AIReport(network: network).probeServices == [.claude])
 precondition(AIReport(network: AINetwork(config: ["mode": "direct"])).probeServices.isEmpty)
-let idle = AIReport(selection: .gemini, traces: [.codex: us], network: AINetwork(connections: []))
+let idle = AIReport(selection: .gemini, traces: [.codex: us], network: AINetwork(config: ["mode":"rule"], connections: []))
 precondition(idle.summary.contains("Gemini 暂无连接"))
 let google = AIReport(selection: .gemini, traces: [.codex: us], network: observed)
 let direct = AIReport(selection: .antigravity, traces: [.codex: us], network: observed)
@@ -139,8 +139,76 @@ for report in [only, idle, google, direct] {
     precondition(!text.contains("Claude") && !text.contains("未测到出口"))
     precondition(text.contains(report.selection.rawValue))
     precondition(views.filter { $0 is NSButton }.count == 1)
-    let notice = monitor.update(report)
+    let notice = monitor.observe(report)
     precondition(report.selection == .antigravity ? notice?.contains("Antigravity") == true : notice == nil)
-    precondition(monitor.update(report) == nil)
+    precondition(monitor.observe(report) == nil && monitor.update(report) == nil)
 }
 print("PASS AI service selection, passive Google routes, direct alerts and Codex-only mode")
+
+let healthy: [String: Any] = ["mode": "rule", "tun": ["enable": true, "auto-route": true, "dns-hijack": ["any:53"]]]
+let cleanNetwork = AINetwork(config: healthy, connections: [])
+let idleLabels = display(AIReport(traces: same.traces, network: cleanNetwork))
+    .compactMap { ($0 as? NSTextField)?.stringValue }
+precondition(idleLabels.filter { $0 == "当前状态" }.count == 2)
+precondition(idleLabels.filter { $0 == "空闲" }.count == 2)
+let liveNetwork = AINetwork(config: healthy, connections: [
+    ["metadata": ["host": "api.openai.com"], "chains": ["Relay A", "group"]],
+    ["metadata": ["host": "sub.chatgpt.com."], "chains": ["DIRECT"]],
+    ["metadata": ["host": "notopenai.com"], "chains": ["wrong"]],
+    ["metadata": ["host": "foo.claude.ai"], "chains": ["Relay B"]],
+    ["metadata": ["host": "chatgpt.com.invalid"], "chains": ["wrong"]]
+])
+precondition(liveNetwork.counts[.codex] == 2 && liveNetwork.counts[.claude] == 1)
+let activeLabels = display(AIReport(network: liveNetwork)).compactMap { ($0 as? NSTextField)?.stringValue }
+precondition(activeLabels.contains("1 条连接") && activeLabels.contains("2 条连接") && !activeLabels.contains("空闲"))
+precondition(liveNetwork.direct(.codex) && !liveNetwork.direct(.claude))
+precondition(cleanNetwork.advisory == nil)
+precondition(network.advisory?.contains("未开启") == true && !network.direct(.claude))
+for key in ["auto-route", "dns-hijack"] {
+    var tun: [String: Any] = ["enable": true, "auto-route": true, "dns-hijack": ["any:53"]]
+    if key == "auto-route" { tun[key] = false } else { tun[key] = [String]() }
+    precondition(AINetwork(config: ["mode": "rule", "tun": tun], connections: []).advisory != nil)
+}
+var live = same
+live.network = cleanNetwork
+let countries = live.reference(includeIP: false)!
+let exact = live.reference(includeIP: true)!
+precondition(countries[.codex]?.ip == nil && exact[.codex]?.ip == us.ip)
+let encoded = try! JSONEncoder().encode(countries)
+precondition(!String(decoding: encoded, as: UTF8.self).contains(us.ip))
+precondition(try! JSONDecoder().decode([AIService: AIReference].self, from: encoded) == countries)
+live.baseline = countries
+precondition(live.baselineChange(.claude) == nil)
+var countryAlerts = AIAlerts()
+precondition(countryAlerts.update(live) == nil)
+live.traces[.claude] = changed
+precondition(live.baselineChange(.claude) == nil && countryAlerts.update(live) == nil)
+live.baseline = exact
+precondition(live.baselineChange(.claude) != nil && live.badge == "US!")
+live.traces[.claude] = jp
+precondition(live.baselineChange(.claude)?.contains("US") == true)
+var baselineAlerts = AIAlerts()
+precondition(baselineAlerts.update(live) != nil && baselineAlerts.update(live) == nil)
+live.expected = [us.ip]
+precondition(live.reference(includeIP: false) == nil)
+live.expected = []
+var events = AIAlerts()
+precondition(events.observe(live) == nil)
+live.observe(liveNetwork)
+precondition(live[.codex] == nil && live.reference(includeIP: false) == nil)
+precondition(events.observe(live)?.contains("Codex") == true && events.observe(live) == nil)
+live.observe(cleanNetwork)
+precondition(live[.codex] == nil && events.observe(live) == nil)
+precondition(events.update(live, checked: []) == nil && events.update(live, checked: []) == nil)
+live.observe(AINetwork(config: healthy, connections: nil))
+precondition(events.observe(live) == nil && events.observe(live) != nil && events.observe(live) == nil)
+precondition(live.reference(includeIP: true) == nil)
+precondition(events.observe(only) == nil)
+let risks = display(live).compactMap { ($0 as? NSTextField)?.stringValue }
+precondition(risks.contains("无法读取连接表") && !risks.contains("空闲"))
+print("PASS idle, active and unreadable AI connection labels")
+var passive = AIReport(selection: .gemini, traces: [.codex: us], network: cleanNetwork)
+precondition(passive.reference(includeIP: true)?.count == 1)
+passive.checkedAt = Date().addingTimeInterval(-120)
+precondition(passive.reference(includeIP: true) == nil)
+print("PASS live routes, risk transitions, country/IP references and stale results")

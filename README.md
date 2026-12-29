@@ -55,7 +55,11 @@ HopBar opens the setup guide on first launch if it finds no HopBar or VirNetCard
 
 By default HopBar checks Claude and Codex. Open **H → AI 出口** for countries, IPs, request times and observed nodes. Click an IP to copy it. `US` means both checks returned the US. `JP/US` lists Claude first, then Codex. `?` means a missing result and `!` flags a direct route or an unexpected IP. Country codes cannot verify the proxy chain.
 
-Under **设置 → 探测 → 高级探测设置 → AI 监控组合**, replace Claude with Gemini or Antigravity, or choose Codex alone. For Google services HopBar only observes active connections and direct routes in mihomo. **The country code then refers to Codex alone.** Idle Google services do not trigger failed checks.
+HopBar reads local mihomo connections and network settings every two seconds. **Idle (空闲)** means no connections to the monitored domains were observed. The menu flags unreadable connection data, direct routes and potential TUN issues separately.
+
+Once you’ve checked the exits, choose **记住当前出口** to remember each service’s country or both its country and IP. HopBar keeps these references on this Mac for alerts. This feature never switches proxies or disconnects apps.
+
+Under **设置 → 探测 → 高级探测设置 → AI 监控组合**, replace Claude with Gemini or Antigravity, or choose Codex alone. For Google services HopBar only observes active connections and direct routes in mihomo. **The country code then refers to Codex alone.**
 
 Once a minute HopBar requests the selected public `/cdn-cgi/trace` pages on `chatgpt.com` and, if selected, `api.anthropic.com` through the local proxy. No credentials or chat content are sent. App traffic may take a different route. Alerts respect notification preferences and quiet hours. Turn off **检查 AI 出口** to stop monitoring.
 

@@ -587,7 +587,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             row.toggle = sw
             controls = [sw]
             if row.field.key == "检查AI出口" {
-                controls.append(Self.label("每分钟更新一次，在菜单栏显示国家码", 12, .regular, .hopBarDetailColor))
+                controls.append(Self.label("每 2 秒看连接，每分钟检查出口", 12, .regular, .hopBarDetailColor))
             }
             if row.field.key == "允许链路自愈" || row.field.key == "自动降级" {
                 let effect = row.field.key == "自动降级" ? "持续超时后切到备用节点，恢复后切回" : "前置丢失时改写并重载 Clash Verge 配置"

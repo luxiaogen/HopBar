@@ -45,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var aiAlerts = AIAlerts()
     private var aiRevision = 0
     private var aiBusy = false
+    private var readingConnections = false
+    private var nextAIProbe = Date.distantPast
+    private var invalidatedTraces = Set<AIService>()
+    private var aiMenuOpen = false
+    private var aiBaseline = AIReference.load()
     private weak var aiItem: NSMenuItem?
 
     // MARK: 生命周期
@@ -483,33 +488,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startAIChecks() {
         stopAIChecks()
         guard config.checkAIExits, !engine.isPaused else { return }
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.checkAIExits() }
-        timer.fireDate = Date().addingTimeInterval(60)
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.readAIConnections() }
+        timer.tolerance = 0.2
+        timer.fireDate = Date().addingTimeInterval(2)
         RunLoop.main.add(timer, forMode: .common)
         aiTimer = timer
         checkAIExits()
     }
 
     private func checkAIExits() {
-        guard aiTimer != nil, !aiBusy else { return }
-        aiBusy = true
+        nextAIProbe = .distantPast
+        readAIConnections()
+    }
+
+    private func readAIConnections() {
+        guard aiTimer != nil, !readingConnections else { return }
+        readingConnections = true
         let cfg = config, revision = aiRevision
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let report = AIReport.check(cfg)
+            let network = AINetwork.read(socket: cfg.mihomoSocket)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.readingConnections = false
+                guard revision == self.aiRevision else { return }
+                var report = self.aiReport ?? AIReport(selection: cfg.aiService, expected: cfg.expectedExitIPs,
+                                                       checkedAt: .distantPast, baseline: self.aiBaseline)
+                report.observe(network)
+                self.notifyAI(self.aiAlerts.observe(report))
+                if self.aiBusy {
+                    self.invalidatedTraces.formUnion(report.services.filter(network.direct))
+                    if report.unavailable != nil { self.invalidatedTraces.formUnion(report.services) }
+                }
+                if self.aiReport?.network != network {
+                    self.aiReport = report
+                    self.refreshAIStatus()
+                }
+                if report.unavailable == nil && Date() >= self.nextAIProbe {
+                    self.probeAIWebsites(report.probeServices)
+                }
+            }
+        }
+    }
+
+    private func probeAIWebsites(_ services: [AIService]) {
+        guard !aiBusy, !services.isEmpty else { return }
+        aiBusy = true
+        invalidatedTraces.removeAll()
+        nextAIProbe = Date().addingTimeInterval(60)
+        let port = config.proxyPort, revision = aiRevision
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var results: [AIService: AITrace] = [:]
+            for service in services { results[service] = AITrace.check(service, port: port) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.aiBusy = false
-                guard revision == self.aiRevision else {
-                    self.checkAIExits()
-                    return
-                }
+                guard revision == self.aiRevision, var report = self.aiReport else { return }
+                for service in self.invalidatedTraces { results[service] = nil }
+                report.traces = results
+                report.checkedAt = Date()
                 self.aiReport = report
                 self.refreshAIStatus()
-                if let message = self.aiAlerts.update(report), self.config.notifyOnFailure,
-                   !self.inQuietHours, !self.inWakeGrace {
-                    Notifier.post(title: "AI 出口变化", body: message)
+                if report.unavailable == nil {
+                    self.notifyAI(self.aiAlerts.update(report, checked: Set(services).subtracting(self.invalidatedTraces)))
                 }
             }
+        }
+    }
+
+    private func notifyAI(_ message: String?) {
+        if let message, config.notifyOnFailure, !inQuietHours, !inWakeGrace {
+            Notifier.post(title: "AI 出口变化", body: message)
         }
     }
 
@@ -522,10 +570,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         renderStatusButton(snapshot)
         statusItem.button?.toolTip = tooltip(for: snapshot)
         aiItem?.title = aiTitle
+        if aiMenuOpen, let sub = aiItem?.submenu {
+            // 保留正在跟踪的菜单项和键盘焦点，避免每次连接变化都关闭子菜单。
+            let updated = NSMenu()
+            updated.autoenablesItems = false
+            buildAIExits(updated)
+            if updated.numberOfItems == sub.numberOfItems {
+                for (old, new) in zip(sub.items, updated.items) {
+                    if let view = new.view {
+                        new.view = nil
+                        old.view = view
+                    }
+                    old.isEnabled = new.isEnabled
+                    old.toolTip = new.toolTip
+                }
+            } else {
+                sub.removeAllItems()
+                buildAIExits(sub)
+            }
+        }
     }
 
     private func buildAIExits(_ m: NSMenu) {
         AIExitMenu.populate(m, report: aiReport, paused: engine.isPaused)
+        guard let report = aiReport, !engine.isPaused else { return }
+        let saved = report.traceServices.contains { aiBaseline[$0] != nil }
+        m.addItem(.separator())
+        let item = addAction(saved ? "更新正常出口…" : "记住当前出口…", #selector(rememberExit),
+                             key: "", symbol: "bookmark", to: m)
+        item.isEnabled = report.reference(includeIP: false) != nil
+        if !item.isEnabled { item.toolTip = "请等待检测完成，并确认没有直连或期望 IP 冲突。" }
+        if saved {
+            addAction("清除当前服务的记录", #selector(forgetExit), key: "", symbol: "bookmark.slash", to: m)
+        }
+    }
+
+    @objc private func rememberExit() {
+        guard let report = aiReport, let captured = report.reference(includeIP: true) else { return }
+        let dialog = NSAlert()
+        dialog.messageText = "记住这些服务的正常出口？"
+        let names = report.traceServices.map { "\($0.rawValue)  \(report[$0]!.name)" }
+        dialog.informativeText = names.joined(separator: "  ·  ") + "\n\n只在这台 Mac 上保存。出口变化时提醒你，不会切换代理或断开连接。"
+        dialog.addButton(withTitle: "只记国家")
+        dialog.addButton(withTitle: "同时记住 IP")
+        dialog.addButton(withTitle: "取消")
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = dialog.runModal()
+        guard answer == .alertFirstButtonReturn || answer == .alertSecondButtonReturn else { return }
+        guard let current = aiReport, current.selection == report.selection,
+              current.reference(includeIP: true) == captured,
+              let values = current.reference(includeIP: answer == .alertSecondButtonReturn) else {
+            Notifier.alert(title: "出口已变化", message: "没有保存，请重新检查后再试。")
+            return
+        }
+        aiBaseline.merge(values) { _, new in new }
+        saveBaseline()
+    }
+
+    @objc private func forgetExit() {
+        guard let report = aiReport else { return }
+        for service in report.traceServices { aiBaseline[service] = nil }
+        saveBaseline()
+    }
+
+    private func saveBaseline() {
+        if aiBaseline.isEmpty {
+            UserDefaults.standard.removeObject(forKey: AIReference.key)
+        } else {
+            UserDefaults.standard.set(try? JSONEncoder().encode(aiBaseline), forKey: AIReference.key)
+        }
+        aiReport?.baseline = aiBaseline
+        refreshAIStatus()
     }
 
     // MARK: 菜单
@@ -538,8 +653,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    func menuWillOpen(_ menu: NSMenu) { if menu === self.menu { menuOpen = true } }
-    func menuDidClose(_ menu: NSMenu) { if menu === self.menu { menuOpen = false } }
+    func menuWillOpen(_ menu: NSMenu) {
+        if menu === self.menu { menuOpen = true }
+        if menu === aiItem?.submenu { aiMenuOpen = true }
+    }
+    func menuDidClose(_ menu: NSMenu) {
+        if menu === self.menu { menuOpen = false }
+        if menu === aiItem?.submenu { aiMenuOpen = false }
+    }
 
     private func refreshCard() {
         card.update(snapshot: snapshot, config: config,
