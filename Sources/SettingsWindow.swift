@@ -14,7 +14,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     NSTextFieldDelegate, NSComboBoxDelegate {
 
     enum Kind {
-        case text, number, flag, list, exitURLs
+        case text, number, flag, list, exitURLs, aiSelection
         case path(directory: Bool)
         case pathList
         case node, group
@@ -29,6 +29,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         case "代理组": return .group
         case "期望出口IP": return .list
         case "出口校验地址": return .exitURLs
+        case "AI监控组合": return .aiSelection
         default: break
         }
         // 其余按默认值的形态推断：开关 / 数字 / 普通文本。
@@ -57,6 +58,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         var input: NSTextField?          // NSComboBox 也是 NSTextField 的子类
         var autoBox: NSButton?
         var toggle: NSSwitch?
+        var aiSelection: NSPopUpButton?
         let status = NSTextField(wrappingLabelWithString: "")
         /// 校验错误（优先显示）与异步检测结果，分开存，免得互相覆盖。
         var error: String?
@@ -452,7 +454,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private static let basicOptions: [String: (keys: Set<String>, title: String, note: String)] = [
-        "探测": (["探测间隔秒", "出口校验间隔秒"], "高级探测设置", "测试网址、超时时间和异常判定标准。"),
+        "探测": (["探测间隔秒", "出口校验间隔秒"], "高级探测设置", "AI 出口监控、测试网址、超时和异常判定。"),
         "提醒": (["系统通知", "提示音", "菜单栏显示延迟", "免打扰时段"], "高级提醒设置", "恢复后多久提醒、重复提醒间隔和唤醒后的静默时间。"),
         "自动干预": (["自动降级", "允许链路自愈"], "切换与修复条件", "可先查看备用节点和触发条件，展开不会启用自动操作。"),
     ]
@@ -584,10 +586,23 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             sw.identifier = id
             row.toggle = sw
             controls = [sw]
+            if row.field.key == "检查AI出口" {
+                controls.append(Self.label("每分钟更新一次，在菜单栏显示国家码", 12, .regular, .hopBarDetailColor))
+            }
             if row.field.key == "允许链路自愈" || row.field.key == "自动降级" {
                 let effect = row.field.key == "自动降级" ? "持续超时后切到备用节点，恢复后切回" : "前置丢失时改写并重载 Clash Verge 配置"
                 controls.append(Self.label(effect, 12, .regular, .hopBarDetailColor))
             }
+
+        case .aiSelection:
+            let popup = NSPopUpButton()
+            popup.addItems(withTitles: AIService.allCases.map(\.selectionTitle))
+            popup.setAccessibilityLabel(name)
+            popup.identifier = id
+            popup.target = self
+            popup.action = #selector(switchChanged(_:))
+            row.aiSelection = popup
+            controls = [popup]
 
         case .number:
             let tf = textField()
@@ -699,6 +714,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         switch row.kind {
         case .flag:
             return Settings.boolText(row.toggle?.state == .on)
+        case .aiSelection:
+            return row.aiSelection?.titleOfSelectedItem ?? ""
         case .path:
             if row.autoBox?.state == .on { return Settings.autoWord }
             return row.input?.stringValue ?? ""
@@ -719,6 +736,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             switch row.kind {
             case .flag:
                 row.toggle?.state = Settings.parseBool(v) == true ? .on : .off
+            case .aiSelection:
+                row.aiSelection?.selectItem(withTitle: v)
             case .exitURLs:
                 row.input?.stringValue = cfg.exitCheckURLs.joined(separator: "\n")
             case .path:
@@ -778,13 +797,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
 
     /// 不需要访问外部就能给出的提示（由本地规则决定，不与异步检测结果冲突）。
     private static let localHintKeys: Set<String> = [
-        "期望出口IP", "家宽socket地址", "延迟测试地址", "出口校验地址",
+        "期望出口IP", "家宽socket地址", "延迟测试地址", "出口校验地址", "AI监控组合",
         "免打扰时段", "稳定提醒秒数", "延迟偏高毫秒", "稳定提醒冷却分钟", "唤醒静默秒",
     ]
 
     private func localHint(_ row: Row, _ raw: String) -> (text: String, color: NSColor)? {
         let v = Settings.unquote(raw)
         switch row.field.key {
+        case "AI监控组合":
+            guard let service = AIService.allCases.first(where: { $0.selectionTitle == v }),
+                  service.traceHost == nil else { return nil }
+            return ("\(service.rawValue) 仅观察连接和直连风险，国家码仅代表 Codex。", .hopBarDetailColor)
         case "期望出口IP":
             let list = Settings.parseList(v)
             if list.isEmpty { return ("未填写时只显示实测 IP，无法确认出口是否匹配", .secondaryLabelColor) }
@@ -886,7 +909,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         DispatchQueue.main.async { [weak self] in self?.apply(row) }
     }
 
-    @objc private func switchChanged(_ sender: NSSwitch) {
+    @objc private func switchChanged(_ sender: NSControl) {
         guard let row = row(for: sender) else { return }
         apply(row)
     }
@@ -1231,7 +1254,7 @@ private extension SettingsWindowController.Kind {
     /// 输入框是否拉满整列宽度（数字、开关保持紧凑）。
     var stretches: Bool {
         switch self {
-        case .flag, .number: return false
+        case .flag, .number, .aiSelection: return false
         default: return true
         }
     }

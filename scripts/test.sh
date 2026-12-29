@@ -15,6 +15,8 @@ sources=()
 for file in Sources/*.swift; do
     if [[ "$file" != Sources/main.swift ]]; then sources+=("$file"); fi
 done
-swiftc -swift-version 5 -framework Cocoa -o "$test_dir/window-test" Tests/SettingsWindow/main.swift "${sources[@]}"
-"$test_dir/window-test"
+for suite in SettingsWindow AIExit; do
+    swiftc -swift-version 5 -framework Cocoa -o "$test_dir/window-test" "Tests/$suite/main.swift" "${sources[@]}"
+    "$test_dir/window-test"
+done
 ./scripts/check_privacy.sh

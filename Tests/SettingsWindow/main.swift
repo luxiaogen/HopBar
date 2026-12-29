@@ -66,7 +66,7 @@ for (page, count) in [("探测", 2), ("提醒", 4), ("自动干预", 2)] {
         if expanded != details.isAccessibilityExpanded() { details.performClick(nil) }
         window.layoutIfNeeded()
         let keys = visibleViews(root).filter {
-            ($0 as? NSTextField)?.isEditable == true || $0 is NSSwitch
+            ($0 as? NSTextField)?.isEditable == true || $0 is NSSwitch || $0 is NSPopUpButton
         }.compactMap { $0.identifier?.rawValue }
         precondition(details.isAccessibilityExpanded() == expanded)
         precondition(keys.count == (expanded ? fields.count : count))
@@ -114,6 +114,23 @@ window.layoutIfNeeded()
 let measure = NSRect(x: 0, y: 0, width: urls.bounds.width, height: 1000)
 precondition(urls.bounds.height >= urls.cell!.cellSize(forBounds: measure).height)
 print("PASS multiline exit addresses and ordered settings round trip")
+
+let aiPicker = visibleViews(root).compactMap { $0 as? NSPopUpButton }.first {
+    $0.identifier?.rawValue == "AI监控组合"
+}!
+precondition(aiPicker.titleOfSelectedItem == "Claude + Codex")
+for service in [AIService.gemini, .antigravity, .codex, .claude] {
+    aiPicker.selectItem(withTitle: service.selectionTitle)
+    aiPicker.sendAction(aiPicker.action!, to: aiPicker.target)
+    precondition(settings.aiService == service)
+    controller.refresh(from: settings)
+    window.layoutIfNeeded()
+    precondition(aiPicker.titleOfSelectedItem == service.selectionTitle)
+    precondition(aiPicker.bounds.width >= aiPicker.intrinsicContentSize.width)
+    let hints = visibleViews(root).compactMap { ($0 as? NSTextField)?.stringValue }
+    precondition(hints.contains { $0.contains("国家码仅代表 Codex") } == (service.traceHost == nil))
+}
+print("PASS AI selection, conditional hints and minimum window width")
 
 let card = StatusCardView()
 var config = Config()

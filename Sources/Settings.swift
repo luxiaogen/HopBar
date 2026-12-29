@@ -205,6 +205,17 @@ enum Settings {
             \.exitCheckIntervalSec, min: 5, max: 3600),
         num("探测", "出口校验超时秒", ["单个出口校验地址的超时。"], \.exitCheckTimeoutSec, min: 1, max: 60),
         list("探测", "出口校验地址", ["返回本机出口 IP 的网址，按顺序回退，逗号分隔。"], \.exitCheckURLs),
+        flag("探测", "检查AI出口", ["每分钟检查选中的 AI 服务。关闭后停止检测并隐藏菜单栏国家码。"], \.checkAIExits),
+        Field(section: "探测", key: "AI监控组合",
+              help: ["Claude 和 Codex 通过本机代理检测出口。Gemini 和 Antigravity 仅观察活动连接和直连风险。",
+                     AIService.allCases.map(\.selectionTitle).joined(separator: "、")],
+              get: { $0.aiService.selectionTitle },
+              set: { cfg, raw in
+                  guard let service = AIService.allCases.first(where: { $0.selectionTitle == unquote(raw) })
+                  else { return "请选择支持的 AI 监控组合" }
+                  cfg.aiService = service
+                  return nil
+              }),
         int("探测", "连续失败判定次数",
             ["连续失败几次才判为「超时」，用来过滤偶发抖动。"], \.failThreshold, min: 1, max: 20),
         int("探测", "延迟偏高毫秒",
@@ -272,6 +283,8 @@ enum Settings {
         "出口校验间隔秒": "300",
         "出口校验超时秒": "8",
         "出口校验地址": "https://ipinfo.io/ip, https://api.ipify.org",
+        "检查AI出口": "是",
+        "AI监控组合": "Claude + Codex",
         "连续失败判定次数": "3",
         "延迟偏高毫秒": "800",
         "系统通知": "是",

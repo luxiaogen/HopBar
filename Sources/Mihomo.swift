@@ -116,6 +116,10 @@ final class MihomoClient {
         return list
     }
 
+    func runtimeConfig() -> [String: Any]? {
+        json("/configs", timeout: 2) as? [String: Any]
+    }
+
     /// 活动连接列表。
     func connections() -> [[String: Any]]? {
         guard let dict = json("/connections", timeout: 4) as? [String: Any],

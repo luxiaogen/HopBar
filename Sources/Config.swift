@@ -30,6 +30,8 @@ struct Config: Codable {
     var exitCheckIntervalSec: Double = 300
     /// 端到端出口 IP 校验超时（秒）。
     var exitCheckTimeoutSec: Double = 8
+    var checkAIExits = true
+    var aiService: AIService = .claude
     /// 出口 IP 校验端点，依次回退。
     var exitCheckURLs: [String] = [
         "https://ipinfo.io/ip",
@@ -112,7 +114,7 @@ struct Config: Codable {
         case mihomoSocket, proxyGroup, chainNode, frontNode, expectedExitIPs
         case homeSocketHost, homeSocketPort, proxyPort, delayTestURL
         case probeIntervalSec, probeTimeoutMs, exitCheckIntervalSec, exitCheckTimeoutSec
-        case exitCheckURLs, failThreshold, notifyOnFailure, soundOnFailure, showLatencyInTitle
+        case exitCheckURLs, checkAIExits, aiService, failThreshold, notifyOnFailure, soundOnFailure, showLatencyInTitle
         case failoverEnabled, failoverNode, failoverTriggerSec, failoverRecoverSec
         case reclaimStableSec
         case chainAutoRepair, chainFrontKeyword, chainFrontMaxMs
@@ -137,6 +139,8 @@ struct Config: Codable {
         exitCheckIntervalSec = c.fallback(.exitCheckIntervalSec, d.exitCheckIntervalSec)
         exitCheckTimeoutSec = c.fallback(.exitCheckTimeoutSec, d.exitCheckTimeoutSec)
         exitCheckURLs = c.fallback(.exitCheckURLs, d.exitCheckURLs)
+        checkAIExits = c.fallback(.checkAIExits, d.checkAIExits)
+        aiService = c.fallback(.aiService, d.aiService)
         failThreshold = c.fallback(.failThreshold, d.failThreshold)
         notifyOnFailure = c.fallback(.notifyOnFailure, d.notifyOnFailure)
         soundOnFailure = c.fallback(.soundOnFailure, d.soundOnFailure)

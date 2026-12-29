@@ -40,6 +40,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsMTime: Date?
     private var settingsWatch: Timer?
     private var settingsWindow: SettingsWindowController?
+    private var aiTimer: Timer?
+    private var aiReport: AIReport?
+    private var aiAlerts = AIAlerts()
+    private var aiRevision = 0
+    private var aiBusy = false
+    private weak var aiItem: NSMenuItem?
 
     // MARK: 生命周期
 
@@ -80,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.handleFailover(notice: notice, snapshot: snap)
         }
         engine.start()
+        startAIChecks()
 
         installMainMenu()
         observeSleepWake()
@@ -123,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        aiTimer?.invalidate()
         engine?.stop()
     }
 
@@ -136,12 +144,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.wakeGraceUntil = Date().addingTimeInterval(self.config.wakeGraceSec)
             Log.info("系统唤醒，\(Int(self.config.wakeGraceSec)) 秒内不发提醒")
             // 网络接口通常要几秒才起来，稍等再测，免得第一轮必然失败。
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.engine.probeNow() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                self.engine.probeNow()
+                self.startAIChecks()
+            }
         }
         center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) {
             [weak self] _ in
             // 合盖瞬间的那一轮探测必然失败，同样别提醒。
             self?.wakeGraceUntil = .distantFuture
+            self?.stopAIChecks()
         }
     }
 
@@ -178,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 「自动」模式下 socket 由程序定位，热重载不能把它打回默认值。
         if next.socketSetting.isEmpty { next.mihomoSocket = config.mihomoSocket }
         config = next
+        startAIChecks()
         engine.reload(config: config)   // reload 内部会立即跑一轮完整探测
         settingsWindow?.refresh(from: config)
         Log.info("设置文件已重新载入" + (warnings.isEmpty ? "" : "（\(warnings.count) 处问题）"))
@@ -207,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 设置里是「自动」时只更新内存，不写文件——文件里保持「自动」，下次照样自动找。
         if let socket = snap.learnedSocket, socket != config.mihomoSocket {
             config.mihomoSocket = socket
+            startAIChecks()
         }
         if let endpoint = snap.learnedHomeSocket, config.homeSocketHost.isEmpty {
             config.homeSocketHost = endpoint.host
@@ -265,6 +279,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let old = config
         config = next
         saveConfig()
+        if old.checkAIExits != next.checkAIExits || old.aiService != next.aiService || old.proxyPort != next.proxyPort ||
+            old.mihomoSocket != next.mihomoSocket || old.expectedExitIPs != next.expectedExitIPs {
+            startAIChecks()
+        }
         // 只影响界面/提醒的项不必重启探测（重启会触发一次真实的出口校验）。
         if Self.probeRelevant(old) != Self.probeRelevant(next) {
             engine.reload(config: config)
@@ -281,6 +299,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         c.notifyOnFailure = d.notifyOnFailure
         c.soundOnFailure = d.soundOnFailure
         c.showLatencyInTitle = d.showLatencyInTitle
+        c.checkAIExits = d.checkAIExits
+        c.aiService = d.aiService
         c.slowLatencyMs = d.slowLatencyMs
         c.wakeGraceSec = d.wakeGraceSec
         c.quietHours = d.quietHours
@@ -347,8 +367,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         button.image = statusImage(for: snap)
         button.imagePosition = .imageLeading
+        let status = snap.titleText(showLatency: config.showLatencyInTitle)
         button.attributedTitle = NSAttributedString(
-            string: " " + snap.titleText(showLatency: config.showLatencyInTitle),
+            string: " " + (aiReport?.title(for: status) ?? status),
             attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
                 // 按钮把图标垂直居中、文字按基线排，文字会显得偏上；下压一点与图标对齐。
@@ -434,6 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func tooltip(for snap: Snapshot) -> String {
         var lines = ["HopBar — \(headline(for: snap))"]
+        if let report = aiReport { lines.append("AI 出口 · \(report.summary) · \(Text.clock(report.checkedAt))") }
         if let ms = snap.latencyMs {
             lines.append("整段延迟 \(ms) ms" + (snap.frontLatencyMs.map { "（本机→前置 \($0) ms）" } ?? ""))
         }
@@ -447,14 +469,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return lines.joined(separator: "\n")
     }
 
+    // MARK: AI 出口（独立于链路结论，只在菜单栏应用中运行）
+
+    private func stopAIChecks() {
+        aiTimer?.invalidate()
+        aiTimer = nil
+        aiRevision += 1
+        aiReport = nil
+        aiAlerts = AIAlerts()
+        refreshAIStatus()
+    }
+
+    private func startAIChecks() {
+        stopAIChecks()
+        guard config.checkAIExits, !engine.isPaused else { return }
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.checkAIExits() }
+        timer.fireDate = Date().addingTimeInterval(60)
+        RunLoop.main.add(timer, forMode: .common)
+        aiTimer = timer
+        checkAIExits()
+    }
+
+    private func checkAIExits() {
+        guard aiTimer != nil, !aiBusy else { return }
+        aiBusy = true
+        let cfg = config, revision = aiRevision
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let report = AIReport.check(cfg)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.aiBusy = false
+                guard revision == self.aiRevision else {
+                    self.checkAIExits()
+                    return
+                }
+                self.aiReport = report
+                self.refreshAIStatus()
+                if let message = self.aiAlerts.update(report), self.config.notifyOnFailure,
+                   !self.inQuietHours, !self.inWakeGrace {
+                    Notifier.post(title: "AI 出口变化", body: message)
+                }
+            }
+        }
+    }
+
+    private var aiTitle: String {
+        if engine.isPaused { return "AI 出口  ·  已暂停" }
+        return "AI 出口    " + (aiReport?.summary ?? "正在检测…")
+    }
+
+    private func refreshAIStatus() {
+        renderStatusButton(snapshot)
+        statusItem.button?.toolTip = tooltip(for: snapshot)
+        aiItem?.title = aiTitle
+    }
+
+    private func buildAIExits(_ m: NSMenu) {
+        AIExitMenu.populate(m, report: aiReport, paused: engine.isPaused)
+    }
+
     // MARK: 菜单
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        populateMenu()
+        if menu === self.menu { populateMenu() }
+        else if menu === aiItem?.submenu {
+            menu.removeAllItems()
+            buildAIExits(menu)
+        }
     }
 
-    func menuWillOpen(_ menu: NSMenu) { menuOpen = true }
-    func menuDidClose(_ menu: NSMenu) { menuOpen = false }
+    func menuWillOpen(_ menu: NSMenu) { if menu === self.menu { menuOpen = true } }
+    func menuDidClose(_ menu: NSMenu) { if menu === self.menu { menuOpen = false } }
 
     private func refreshCard() {
         card.update(snapshot: snapshot, config: config,
@@ -489,6 +574,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        if config.checkAIExits {
+            aiItem = addSubmenu(aiTitle, symbol: "globe", buildAIExits)
+            aiItem?.submenu?.delegate = self
+        }
         addAction(engine.isPaused ? "恢复自动探测" : "暂停自动探测",
                   #selector(togglePause), key: "",
                   symbol: engine.isPaused ? "play.circle" : "pause.circle", to: menu)
@@ -607,7 +696,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: 菜单项工具
 
-    private func addSubmenu(_ title: String, symbol: String, _ build: (NSMenu) -> Void) {
+    @discardableResult
+    private func addSubmenu(_ title: String, symbol: String, _ build: (NSMenu) -> Void) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.image = Self.symbol(symbol)
         let sub = NSMenu(title: title)
@@ -615,6 +705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         build(sub)
         item.submenu = sub
         menu.addItem(item)
+        return item
     }
 
     @discardableResult
@@ -775,16 +866,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func probeNow() {
         if engine.isPaused {
             engine.resume()
+            startAIChecks()
         } else {
             engine.probeNow()
+            checkAIExits()
         }
     }
 
     @objc private func togglePause() {
         if engine.isPaused {
             engine.resume()
+            startAIChecks()
         } else {
             engine.pause()
+            stopAIChecks()
         }
     }
 
@@ -823,6 +918,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         config = detected
         saveConfig()
+        startAIChecks()
         engine.reload(config: config)
         render(Snapshot(state: engine.isPaused ? .paused : .unknown))
         Notifier.alert(title: "设置已更新",
