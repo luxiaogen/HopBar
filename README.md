@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.1.0/HopBar-v1.1.0-arm64.zip"><strong>Download v1.1.0</strong></a> ·
-  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.1.0/HopBar-v1.1.0-arm64.zip.sha256">SHA-256</a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.2.0/HopBar-v1.2.0-arm64.zip"><strong>Download v1.2.0</strong></a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.2.0/HopBar-v1.2.0-arm64.zip.sha256">SHA-256</a> ·
   <a href="https://github.com/luxiaogen/HopBar/releases">All releases</a>
 </p>
 
@@ -36,7 +36,7 @@ The download is for **Apple Silicon** on **macOS 13+**. HopBar connects to mihom
 
    ```sh
    shasum -a 256 -c \
-     HopBar-v1.1.0-arm64.zip.sha256
+     HopBar-v1.2.0-arm64.zip.sha256
    ```
 
 2. Unzip and open `HopBar.app`. Apple hasn’t notarized this ad hoc signed build. If macOS cannot verify the developer, follow [Apple’s guidance](https://support.apple.com/en-us/102445) only if you trust the source.
@@ -47,11 +47,11 @@ HopBar opens the setup guide on first launch if it finds no HopBar or VirNetCard
 
 <p align="center">
   <a href="assets/readme/first-launch.png">
-    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@12d93fcffc50c16a814950faf919dbb51bb59fcc/assets/readme/first-launch.png" width="760" alt="HopBar v1.1.0 setup guide showing how to connect to Clash Verge, select a proxy chain and run the first check.">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@12d93fcffc50c16a814950faf919dbb51bb59fcc/assets/readme/first-launch.png" width="760" alt="HopBar setup guide showing how to connect to Clash Verge, select a proxy chain and run the first check.">
   </a>
 </p>
 
-## AI exits (source build)
+## AI exits
 
 By default HopBar checks Claude and Codex. Open **H → AI 出口** for countries, IPs, request times and observed nodes. Click an IP to copy it. `US` means both checks returned the US. `JP/US` lists Claude first, then Codex. `?` means a missing result and `!` flags a direct route or an unexpected IP. Country codes cannot verify the proxy chain.
 

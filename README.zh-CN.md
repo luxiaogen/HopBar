@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.1.0/HopBar-v1.1.0-arm64.zip"><strong>下载 v1.1.0</strong></a> ·
-  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.1.0/HopBar-v1.1.0-arm64.zip.sha256">SHA-256 校验文件</a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.2.0/HopBar-v1.2.0-arm64.zip"><strong>下载 v1.2.0</strong></a> ·
+  <a href="https://github.com/luxiaogen/HopBar/releases/download/v1.2.0/HopBar-v1.2.0-arm64.zip.sha256">SHA-256 校验文件</a> ·
   <a href="https://github.com/luxiaogen/HopBar/releases">全部版本</a>
 </p>
 
@@ -36,7 +36,7 @@
 
    ```sh
    shasum -a 256 -c \
-     HopBar-v1.1.0-arm64.zip.sha256
+     HopBar-v1.2.0-arm64.zip.sha256
    ```
 
 2. 解压并打开 `HopBar.app`。应用采用临时签名，未经 Apple 公证。若 macOS 无法验证开发者，请仅在确认来源可信后按 [Apple 说明](https://support.apple.com/zh-cn/102445) 打开。
@@ -47,11 +47,11 @@
 
 <p align="center">
   <a href="assets/readme/first-launch.png">
-    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@12d93fcffc50c16a814950faf919dbb51bb59fcc/assets/readme/first-launch.png" width="760" alt="HopBar v1.1.0 首次启动时的使用指南，分三步介绍如何连接 Clash Verge、选择监控链路并完成第一次检测。">
+    <img src="https://cdn.jsdelivr.net/gh/luxiaogen/HopBar@12d93fcffc50c16a814950faf919dbb51bb59fcc/assets/readme/first-launch.png" width="760" alt="HopBar 首次启动时的使用指南，分三步介绍如何连接 Clash Verge、选择监控链路并完成第一次检测。">
   </a>
 </p>
 
-## AI 出口（源码版）
+## AI 出口
 
 默认检查 Claude 和 Codex。点 **H → AI 出口** 查看国家、出口 IP、请求耗时和观测到的节点。点 IP 即可复制。菜单栏的 `US` 表示两次检测都返回美国，`JP/US` 按 Claude、Codex 排列。`?` 表示未测到，`!` 表示直连或与期望 IP 不符。国家码不能证明链路已验证。
 
